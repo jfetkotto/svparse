@@ -635,7 +635,6 @@ slang/memberparsing/errors-for-directives-inside-primitives-checkers-and-configs
 slang/memberparsing/extern-interface-method-parsing	wrong-line missing=4	slang-corpus/interface-exported-subroutine-missing
 slang/memberparsing/extern-module-primitive-parsing	wrong-line missing=2 extra=3,5	slang-corpus/extern-module-rules, slang-corpus/unsure
 slang/memberparsing/gate-misplaced-strength-and-extra-delay-recovery	wrong-line missing=3	slang-corpus/gate-and-switch-rules, slang-corpus/not-bugs
-slang/memberparsing/gate-strength-errors	wrong-line missing=3,4	slang-corpus/gate-and-switch-rules
 slang/memberparsing/genblock-parsing-regress	wrong-line missing=4	slang-corpus/not-bugs
 slang/memberparsing/interconnect-strength-and-expansion-hint-errors	wrong-line extra=3,4	slang-corpus/not-bugs
 slang/memberparsing/misplaced-wire-keyword-in-data-type	false-accept missing=2	slang-corpus/subroutine-port-net-type

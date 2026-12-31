@@ -483,28 +483,9 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 				Message: "a charge strength applies to a trireg, not a " + net + ""})
 		}
 	}
-	if len(n.DriveStrength) == 2 {
-		a, b := n.DriveStrength[0], n.DriveStrength[1]
-		zero := func(x string) bool {
-			return x == "supply0" || x == "strong0" || x == "pull0" || x == "weak0" || x == "highz0"
-		}
-		one := func(x string) bool {
-			return x == "supply1" || x == "strong1" || x == "pull1" || x == "weak1" || x == "highz1"
-		}
-		switch {
-		case a == "highz0" && b == "highz1" || a == "highz1" && b == "highz0":
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2.2", Severity: diag.Error, Range: n.Pos(),
-				Message: "a drive strength cannot be highz for both values"})
-		case zero(a) && zero(b) || one(a) && one(b):
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2.2", Severity: diag.Error, Range: n.Pos(),
-				Message: "a drive strength gives one strength for 0 and one for 1"})
-		case !zero(a) && !one(a) || !zero(b) && !one(b):
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "A.2.2.2", Severity: diag.Error, Range: n.Pos(),
-				Message: "a charge strength cannot be part of a drive strength pair"})
-		case n.InitialExpr == nil:
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2", Severity: diag.Error, Range: n.Pos(),
-				Message: "a drive strength requires a continuous assignment to " + n.Name + " in its declaration"})
-		}
+	if c.driveStrength(n.Pos(), n.DriveStrength, "6.3.2.2") && n.InitialExpr == nil {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2", Severity: diag.Error, Range: n.Pos(),
+			Message: "a drive strength requires a continuous assignment to " + n.Name + " in its declaration"})
 	}
 	// An array of nets has a fixed size, whatever its element type, which the
 	// declaration may leave implicit (LRM 6.7.1 b).

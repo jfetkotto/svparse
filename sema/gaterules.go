@@ -52,29 +52,10 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 	if len(n.Delay) > shape.delays {
 		add("28.3.3", n.Pos(), "a "+n.Gate+" takes at most "+strconv.Itoa(shape.delays)+" delay(s), not "+strconv.Itoa(len(n.Delay))+"")
 	}
-	if len(n.DriveStrength) > 0 {
-		zero := func(x string) bool { return len(x) > 1 && x[len(x)-1] == '0' }
-		one := func(x string) bool { return len(x) > 1 && x[len(x)-1] == '1' }
-		st := n.DriveStrength
-		switch {
-		case (n.Gate == "pullup" || n.Gate == "pulldown") && len(st) == 1:
-			want := one
-			if n.Gate == "pulldown" {
-				want = zero
-			}
-			for _, x := range st {
-				if !want(x) {
-					add("28.10", n.Pos(), "a "+n.Gate+" takes one strength for "+map[bool]string{true: "1", false: "0"}[n.Gate == "pullup"]+"")
-				}
-			}
-		case len(st) == 2 && n.Gate != "pullup" && n.Gate != "pulldown":
-			switch {
-			case st[0] == "highz0" && st[1] == "highz1" || st[0] == "highz1" && st[1] == "highz0":
-				add("28.3.2", n.Pos(), "a drive strength cannot be highz for both values")
-			case zero(st[0]) && zero(st[1]) || one(st[0]) && one(st[1]):
-				add("28.3.2", n.Pos(), "a drive strength gives one strength for 0 and one for 1")
-			}
-		}
+	if n.Gate == "pullup" || n.Gate == "pulldown" {
+		c.pullStrength(n)
+	} else {
+		c.driveStrength(n.Pos(), n.DriveStrength, "28.3.2")
 	}
 	names := c.gateNames[s]
 	for i := range n.Instances {

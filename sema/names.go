@@ -808,6 +808,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.ConstraintBlock:
 		return nil
 	case *ast.ContinuousAssign:
+		w.c.driveStrength(n.Pos(), n.DriveStrength, "A.2.2.2")
 		for i := range n.Assigns {
 			w.c.note(w.scope, n.Assigns[i].LHS)
 		}
@@ -836,6 +837,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.checkerRules(n)
 		return nil
 	case *ast.Instantiation:
+		w.c.driveStrength(n.Pos(), n.Strength, "A.2.2.2")
 		w.c.checkerInstance(n)
 	case *ast.ExternContainer:
 		// Its names are resolved where the module that takes them is.
