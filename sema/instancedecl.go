@@ -47,6 +47,10 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 			}
 			return ds
 		}
+	case *ast.TypeAlias:
+		if in.env != nil && len(in.env.Types) != 0 && dependentAlias(s, &n.Type) {
+			return in.checkAliasMember(s, &n.Type)
+		}
 	case *ast.Variable:
 		return in.checkNetData(s, n)
 	case *ast.Port:
@@ -55,6 +59,25 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 		return in.checkEnumBase(s, n)
 	}
 	return nil
+}
+
+// A typedef may select a type through a type parameter, but the
+// specialization must supply a scope with that type (LRM 8.23, 8.25).
+func (in *Instance) checkAliasMember(s *Scope, t *ast.Type) []diag.Diagnostic {
+	param := s.Lookup(t.PackageQualifier).Symbol
+	typ, ok := in.env.Types[param]
+	if !ok || unknownType(typ) || isTypeParam(Resolve(typ)) {
+		return nil
+	}
+	b := in.binder(s)
+	if cl, ok := Resolve(typ).(*Class); ok {
+		member := b.classMember(cl, t.Name)
+		if member != nil && member.Kind.IsType() || member == nil && b.openClass(cl) {
+			return nil
+		}
+	}
+	b.errorf(diag.CodeInvalidType, "8.23", t.Position, "%s has no member type %q", typ, t.Name)
+	return b.diags()
 }
 
 // A declaration in a method can be inside statement blocks (LRM 8.6, 9.3).

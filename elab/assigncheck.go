@@ -420,6 +420,9 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)
+			for _, d := range c.inst.CheckDeclaration(s, x) {
+				c.report(d)
+			}
 		case *ast.Arg:
 			c.noteType(s, x)
 			c.values(s, x)

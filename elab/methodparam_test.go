@@ -165,3 +165,25 @@ module top; C#(pkt) c; endmodule`
 		t.Fatalf("want one invalid type selection, got %v", ds)
 	}
 }
+
+// A dependent alias is checked against the actual type, even if the class
+// default would have supplied its member (LRM 8.23, 8.25).
+func TestMethodParameterBadAlias(t *testing.T) {
+	for _, arg := range []string{"int", "missing", "value_only"} {
+		src := `class pkt; typedef int t; endclass
+class missing; endclass
+class value_only; static int t; endclass
+class C #(type T = pkt);
+  typedef T::t alias_t;
+  function int f();
+    localparam alias_t N = 4;
+    return N;
+  endfunction
+endclass
+module top; C#(` + arg + `) obj; endmodule`
+		_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+		if len(ds) != 1 || ds[0].Code != diag.CodeInvalidType || ds[0].Clause != "8.23" {
+			t.Errorf("C#(%s): want one invalid alias, got %v", arg, ds)
+		}
+	}
+}
