@@ -36,3 +36,17 @@ func TestCheckerRules(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckerAssignmentStrength(t *testing.T) {
+	for _, tc := range []struct{ item, want string }{
+		{"assign (weak0,weak0) y=i;", "invalid-type"},
+		{"if (1) begin assign (weak0,weak0) y=i; end", "invalid-type"},
+		{"assign (weak0,weak1) y=i;", ""},
+		{"if (1) begin assign (weak0,weak1) y=i; end", ""},
+	} {
+		src := "module m(input wire i, output wire y); checker ck; " + tc.item + " endchecker ck c(); endmodule"
+		if got := codes(checkNames(t, src)); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.item, got, tc.want)
+		}
+	}
+}
