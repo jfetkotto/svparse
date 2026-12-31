@@ -686,6 +686,8 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 			if Resolve(t) == String || dynamicArrayQueryType(t) {
 				b.fixedArrayQueryType(n, t)
 			}
+		} else if len(n.Args) == 2 && (b.env == nil || b.env.cur == nil) {
+			b.checkQueryDimension(n)
 		}
 	}
 	if name == "$cast" && len(args) == 2 {
@@ -824,6 +826,60 @@ func (s *Scope) inClass() bool {
 		if s.Kind == ScopeClass {
 			return true
 		}
+	}
+	return false
+}
+
+// checkQueryDimension rejects a variable-size dimension after the first,
+// even in a procedural query (LRM 20.7.1). A runtime index is left alone.
+func (b *binder) checkQueryDimension(n *BCall) {
+	// Even a literal dimension is checked only in the generate blocks
+	// that are instantiated (LRM 27.4, 27.5). See Instance.CheckValues.
+	if decided(b.scope) && b.env.instanceOf() == nil {
+		return
+	}
+	t := b.argType(n)
+	if !dynamicArrayQueryType(t) {
+		return
+	}
+	// The dimension expression need not be constant (LRM 20.7).
+	probe := *b
+	probe.set = diag.Set{}
+	probe.quiet = true
+	// The default may select a different dimension in every instance.
+	// CheckValues will supply overrides and generate indices (LRM 23.10, 27.4).
+	if probe.env == nil || probe.env.plain() {
+		probe.env = &Env{open: true}
+	}
+	defer probe.evaluation()()
+	dim, ok := probe.evalInt(n.Args[1])
+	if ok {
+		b.invalidQueryDimension(n, t, dim)
+	}
+}
+
+// invalidQueryDimension also checks the actual index inside a constant
+// function, where a bound call can run with different indices (LRM 20.7.1).
+func (b *binder) invalidQueryDimension(n *BCall, t Type, dim int64) bool {
+	if dim <= 1 {
+		return false
+	}
+	seen := make(map[Type]bool)
+	for i := int64(1); i < dim; i++ {
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		elem, _, array := arrayElemIndex(t)
+		if !array {
+			return false
+		}
+		t = elem
+	}
+	switch Resolve(t).(type) {
+	case *DynamicArray, *Queue, *AssocArray:
+		b.errorf(diag.CodeInvalidExpression, "20.7.1", n.src.Pos(), "%s cannot query variable-size dimension %d after the first dimension", n.Name, dim)
+		return true
 	}
 	return false
 }

@@ -116,3 +116,26 @@ endmodule`)
 		}
 	}
 }
+
+func TestNestedDynamicDimension(t *testing.T) {
+	m, c := model(t, `module top;
+  int data[3][][5], q[2][$], assoc[4][int], fixed_rows[2][3];
+  int i;
+  localparam int D = 1;
+endmodule`)
+	s := defScope(t, m, c, "top")
+	for _, fn := range []string{"$size", "$left", "$right", "$low", "$high", "$increment"} {
+		for _, a := range []string{"data", "q", "assoc"} {
+			expr := fn + "(" + a + ", D+1)"
+			_, ds := m.Bind(s, parseExprText(t, expr))
+			if len(ds) != 1 || ds[0].Code != diag.CodeInvalidExpression || ds[0].Clause != "20.7.1" {
+				t.Errorf("%s: want one 20.7.1 error, got %v", expr, ds)
+			}
+		}
+	}
+	for _, expr := range []string{"$size(data,1)", "$size(data,3)", "$size(data[2],1)", "$size(data,i)", "$size(fixed_rows,2)", "$dimensions(data)", "$unpacked_dimensions(data)"} {
+		if _, ds := m.Bind(s, parseExprText(t, expr)); len(ds) != 0 {
+			t.Errorf("%s: %v", expr, ds)
+		}
+	}
+}
