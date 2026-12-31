@@ -23,7 +23,11 @@ func (p *parser) parseGateInstantiation() ([]ast.Decl, bool) {
 	for i := 0; i < 2; i++ {
 		switch tok := p.peek(); {
 		case tok.Kind == token.KindLParen && n.DriveStrength == nil && p.atStrength():
-			n.DriveStrength = p.parseStrength()
+			kind := driveStrength
+			if n.Gate == "pullup" || n.Gate == "pulldown" {
+				kind = pullStrength
+			}
+			n.DriveStrength = p.parseStrength(kind)
 		case tok.Kind == token.KindHash && n.Delay == nil:
 			n.Delay = p.parseDelay3()
 		}

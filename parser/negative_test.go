@@ -1323,3 +1323,36 @@ func TestNetStrengthMissingExpression(t *testing.T) {
 		"module m; wire (strong0, strong1) logic #1 a = , b = 0; endmodule",
 	)
 }
+
+// LRM A.2.2.2 requires a pair even when the net has an initializer.
+func TestDriveStrengthLength(t *testing.T) {
+	const (
+		single = "expected 2 drive strengths, got 1"
+		triple = "expected 2 drive strengths, got 3"
+		pull   = "expected 1 or 2 pull strengths, got 3"
+	)
+	for _, tc := range []struct{ item, clause, want string }{
+		{"wire (strong1) a;", "A.2.2.2", single},
+		{"wire (strong1,weak0,pull1) b=1;", "A.2.2.2", triple},
+		{"wire (highz0) logic n = 1;", "A.2.2.2", single},
+		{"trireg (weak1) t;", "A.2.2.2", single},
+		{"assign (strong1) y = a;", "A.2.2.2", single},
+		{"assign (strong1,weak0,pull1) y = a;", "A.2.2.2", triple},
+		{"and (strong1) (y,a,b);", "A.2.2.2", single},
+		{"and (strong1,weak0,pull1) (y,a,b);", "A.2.2.2", triple},
+		{"udp_t (strong1) u(y,a);", "A.2.2.2", single},
+		{"udp_t (strong1,weak0,pull1) u(y,a);", "A.2.2.2", triple},
+		{"pullup (strong1,weak0,pull1) (y);", "A.3.2", pull},
+		{"pulldown (strong1,weak0,pull1) (y);", "A.3.2", pull},
+	} {
+		_, errs := parseSrc(t, "module m; "+tc.item+" endmodule")
+		if len(errs) != 1 || errs[0].Clause != tc.clause || errs[0].Message != tc.want {
+			t.Errorf("%s: want one %s error %q, got %+v", tc.item, tc.clause, tc.want, errs)
+		}
+	}
+	mustAccept(t,
+		"module m; trireg (small) a; trireg (medium) logic b; trireg (large) c; endmodule",
+		"module m; pullup (strong1) (a); pulldown (weak0) (b); pullup (weak0,strong1) (c); endmodule",
+		"module m; wire (highz0,strong1) a=1; assign (strong1,weak0) y=a; udp_t (strong1,weak0) u(y,a); endmodule",
+	)
+}

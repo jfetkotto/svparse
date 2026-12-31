@@ -31,7 +31,7 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 	// parentheses (LRM 29.8).
 	var strength []string
 	if p.peek().Kind == token.KindLParen && strengthKeywords[p.peekAt(1).Text] {
-		strength = p.parseStrength()
+		strength = p.parseStrength(driveStrength)
 	}
 	var delay []ast.Expr
 	if p.peek().Kind == token.KindHash && p.peekAt(1).Kind != token.KindLParen {
