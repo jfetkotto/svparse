@@ -1919,6 +1919,10 @@ func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
 	tc, tok := tt.(*Class)
 	fc, fok := ft.(*Class)
 	switch {
+	case Matches(tt, typeShortr) && IsIntegral(ft), Matches(ft, typeShortr) && IsIntegral(tt):
+		// LRM 11.4.11 casts the integral arm to shortreal, so the selected
+		// value rounds before any conversion to a wider assignment target.
+		u = typeShortr
 	case !IsInvalid(u):
 	case tok && fok:
 		if c := condClass(t.Type(), f.Type(), tc, fc); c != nil {

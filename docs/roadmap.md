@@ -85,9 +85,13 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/shortreal-precision`: round constant conversions to `shortreal`
       to binary32 precision, including parameters, casts and function
       arguments and returns (LRM 6.12, 6.12.1, 6.24.1).
-- [ ] `bugfix/conditional-shortreal-type`: in `shortreal S = 1.0;
-      localparam C = 0 ? S : 16777217;`, the conditional should have type
-      `shortreal` and round the selected integer to 16777216.0 (LRM 11.4.11).
+- [x] `bugfix/conditional-shortreal-type`: a conditional with shortreal and
+      integral arms casts the integral arm to shortreal before widening
+      or comparing the arms for an ambiguous condition (LRM 11.4.11).
+- [ ] `bugfix/arithmetic-shortreal-type`: with `localparam shortreal S = 1.0;`,
+      `$bits(S + 16777217)` should be 32, but is 64 (LRM 11.3.1).
+- [ ] `bugfix/ambiguous-real-conditional`: evaluate `1'bx ? 1.0 : 2.0` as
+      0.0 instead of leaving the parameter without a value (LRM 11.4.11).
 - [x] `bugfix/include-cache-comments`: an included file cached without
       comments is lexed again when a later call requests them. Calls sharing
       a `LexCache` agree with uncached preprocessing for either setting.

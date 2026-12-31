@@ -166,6 +166,47 @@ endfunction
 	}
 }
 
+func TestConditionalShortreal(t *testing.T) {
+	m, s := ctxScope(t, `
+typedef shortreal single;
+localparam single S = 1.5;
+bit sel;
+int i;
+single v;
+function automatic real result(input bit x);
+	return x ? S : 16777217;
+endfunction
+`)
+	for expr, want := range map[string]Type{
+		"sel ? i : v":   typeShortr,
+		"sel ? v : i":   typeShortr,
+		"sel ? v : S":   typeShortr,
+		"sel ? v : 1.0": typeReal,
+		"sel ? 1.0 : v": typeReal,
+	} {
+		be, ds := m.Bind(s, parseExprText(t, expr))
+		if len(ds) != 0 || !Matches(be.Type(), want) {
+			t.Errorf("%s bound as %v with %v, want %v", expr, be, ds, want)
+		}
+	}
+	for expr, want := range map[string]float64{
+		"1'bx ? shortreal'(16777216) : 16777217": 16777216,
+		"1'bz ? 1 : S":                           0,
+		"0 ? S : 16777217":                       16777216,
+		"1 ? -16777217 : S":                      -16777216,
+		"1 ? S : 16777217":                       1.5,
+		"0 ? 16777217 : S":                       1.5,
+		"1 ? 16777217.0 : S":                     16777217,
+		"real'(0 ? S : 16777217)":                16777216,
+		"1 ? (0 ? S : 16777217) : 1.0":           16777216,
+		"result(0)":                              16777216,
+	} {
+		if got := mustEval(t, m, s, expr); got.Kind != ConstReal || got.Real != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}
+
 func TestShortrealConversions(t *testing.T) {
 	m, s := ctxScope(t, "")
 	for expr, want := range map[string]string{

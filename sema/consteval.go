@@ -1617,6 +1617,23 @@ func (b *binder) evalCond(n *BCond) (Const, bool) {
 	case svint.Bit0:
 		return b.evalText(n.Else)
 	}
+	if Matches(n.typ, typeShortr) {
+		// With an ambiguous condition compare the arms after conversion to
+		// shortreal. Unequal arms give 0.0 (LRM 11.4.11, Table 7-1).
+		t, ok1 := b.evalText(n.Then)
+		f, ok2 := b.evalText(n.Else)
+		if !ok1 || !ok2 {
+			return Const{}, false
+		}
+		t, f = b.conv(t, n.typ), b.conv(f, n.typ)
+		if t.Kind != ConstReal || f.Kind != ConstReal {
+			return Const{}, false
+		}
+		if t.Real == f.Real {
+			return t, true
+		}
+		return realConst(0), true
+	}
 	t, ok1 := b.evalWide(n.Then)
 	f, ok2 := b.evalWide(n.Else)
 	if !ok1 || !ok2 || t.Kind != ConstInt || f.Kind != ConstInt {
