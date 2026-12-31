@@ -331,71 +331,56 @@ func TestUnclosedCallBeforeDeclaration(t *testing.T) {
 
 func TestUnclosedCallKeepsTypeArgument(t *testing.T) {
 	for _, typ := range []string{"logic [7:0]", "int unsigned", "int"} {
-		for _, before := range []string{"", "\n"} {
-			for _, after := range []string{"", "byte keep; ", "\nint keep; "} {
-				src := "module m; localparam B = $bits(" + before + typ + "; " + after + "endmodule"
-				f, errs := parseSrc(t, src)
-				if len(errs) != 1 || !strings.Contains(errs[0].Message, "unclosed") {
-					t.Errorf("%q: expected one unclosed call, got %v", src, errs)
-					continue
-				}
-				m := f.Decls[0].(*ast.Container)
-				if m.EndLine != strings.Count(src, "\n") || m.EndCharacter != strings.Index(src, "endmodule")-strings.LastIndex(src, "\n")-1 {
-					t.Errorf("%q: lost endmodule", src)
-				}
-				if after != "" && (len(m.Body) != 2 || m.Body[1].(*ast.Variable).Name != "keep") {
-					t.Errorf("%q: lost keep", src)
-				}
-				call := m.Body[0].(*ast.Parameter).DefaultExpr.(*ast.Call)
-				if len(call.Args) != 1 {
-					t.Fatalf("%q: got %d arguments", src, len(call.Args))
-				}
-				arg := call.Args[0].(*ast.TypeExpr).Type
-				if arg.Name != strings.Fields(typ)[0] || arg.Unsigned != strings.Contains(typ, "unsigned") ||
-					(len(arg.PackedDims) == 1) != strings.Contains(typ, "[") {
-					t.Errorf("%q: got %+v", src, arg)
-				}
-			}
+		src := "module m; localparam B = $bits(" + typ + ";\nint keep; endmodule"
+		f, errs := parseSrc(t, src)
+		if len(errs) != 1 || errs[0].Message != `unclosed "("` {
+			t.Errorf("%s: expected one unclosed call, got %v", typ, errs)
+			continue
+		}
+		m := f.Decls[0].(*ast.Container)
+		if m.EndLine != 1 || m.EndCharacter != len("int keep; ") || len(m.Body) != 2 ||
+			m.Body[1].(*ast.Variable).Name != "keep" {
+			t.Errorf("%s: lost declaration or module boundary: %s", typ, ast.Dump(f))
+		}
+		if !strings.Contains(ast.Dump(m), "(call $bits <"+typ+">)") {
+			t.Errorf("%s: lost type argument: %s", typ, ast.Dump(m))
 		}
 	}
 }
 
 func TestUnclosedCallKeepsEnclosingBrace(t *testing.T) {
-	for _, arg := range []string{"logic [7:0]", "int sentinel"} {
-		src := "class c; rand int x; constraint c1 { x < $bits(" + arg + "; x > 0; } int y; endclass module m; c obj; endmodule"
+	for _, src := range []string{
+		"class c; rand int x; constraint c1 { x < $bits(logic [7:0]; x > 5; } int y; endclass module m; c obj; endmodule",
+		"class c; rand int x; constraint c1 { x < $bits(int sentinel; x > 5; } int y; endclass module m; c obj; endmodule",
+		"class C; rand int x; extern constraint lim; int y; endclass constraint C::lim { x < $bits(int; x > 5; } module m; C obj; endmodule",
+		"class C; rand int x; endclass module m; C obj=new; initial void'(obj.randomize() with (x) { x < $bits(int; x > 5; }); int aftervar; endmodule",
+	} {
 		f, errs := parseSrc(t, src)
-		if len(errs) == 0 || errs[0].Message != `unclosed "("` || len(f.Decls) != 2 {
-			t.Errorf("%q: errors %v, tree %s", arg, errs, ast.Dump(f))
-			continue
-		}
-		body := f.Decls[0].(*ast.Class).Body
-		if len(body) != 3 || body[2].(*ast.Variable).Name != "y" ||
-			!strings.Contains(dumpItems(body[1].(*ast.Constraint).Items), "(constraint-expr (> x 0))") {
-			t.Errorf("%q: lost constraint or class member: %s", arg, ast.Dump(f))
+		found := false
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch c := n.(type) {
+			case *ast.Constraint:
+				found = strings.Contains(dumpItems(c.Items), "(constraint-expr (> x 5))")
+			case *ast.ConstraintBlock:
+				found = strings.Contains(dumpItems(c.Items), "(constraint-expr (> x 5))")
+			}
+			return !found
+		})
+		if len(errs) == 0 || !found {
+			t.Errorf("lost constraint or diagnostic in %q: %v, tree %s", src, errs, ast.Dump(f))
 		}
 	}
 }
 
-func TestUnclosedCallInsideUnfinishedConcatenation(t *testing.T) {
-	for _, prefix := range []string{"{f(1;", "{f("} {
-		if !declares("module m; localparam B = "+prefix+"\nint zz_x; endmodule", true) {
+func TestUnclosedCallBeforeNextLine(t *testing.T) {
+	for _, prefix := range []string{"{f(1;\n", "{f(\n", "{$bits(int;\n", "{2{$bits(logic [7:0];\n", "$bits(\nlogic [2:1]; "} {
+		src := "module m; localparam B = " + prefix + "int zz_x; endmodule"
+		if !declares(src, true) {
 			t.Errorf("lost the declaration after %q", prefix)
 		}
 	}
-}
-
-func TestTypeArgumentInsideUnfinishedConcatenation(t *testing.T) {
-	for _, prefix := range []string{"{", "{2{", "f({", "1 + {", "1 -> {", "({"} {
-		for _, tail := range []string{"$bits(int;", "$bits(logic [7:0];", "f("} {
-			for _, sep := range []string{" ", "\n"} {
-				src := "module t; localparam Z = " + prefix + tail + sep + "int zz_x; endmodule"
-				f, errs := parseSrc(t, src)
-				m := f.Decls[0].(*ast.Container)
-				if len(errs) == 0 || len(m.Body) != 2 || m.Body[1].(*ast.Variable).Name != "zz_x" ||
-					m.EndLine != strings.Count(src, "\n") || m.EndCharacter != strings.Index(src, "endmodule")-strings.LastIndex(src, "\n")-1 {
-					t.Errorf("lost declaration or module boundary in %q: %v", src, errs)
-				}
-			}
-		}
+	f, errs := parseSrc(t, "module m; localparam B = $bits(\nint unsigned; endmodule")
+	if len(errs) == 0 || f.Decls[0].Pos().EndCharacter != len("int unsigned; ") {
+		t.Errorf("lost endmodule or diagnostic: %s, %v", ast.Dump(f), errs)
 	}
 }

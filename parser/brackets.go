@@ -40,17 +40,17 @@ var operandWanted = map[string]bool{
 	"?": true, ".": true, "#": true, "assign": true,
 }
 
-// startsItem recognizes a new item at the start of a line. Inside
-// parentheses a built-in type after "(" or "," can also start an item
-// on the same line if the caller finds a ';' before the next comma
-// or ')' and has ruled out a complete type argument (LRM A.8.2).
-func startsItem(toks []preprocessor.Token, i int, atArg bool) bool {
+// startsItem recognizes a new item on a new line. At an argument
+// boundary, a same-line declaration can also interrupt the call. A
+// complete type can itself be an argument (LRM A.8.2, 20.6.2), so leave
+// it in the call even if only the closing parenthesis is missing.
+func startsItem(toks []preprocessor.Token, i int, inParen bool) bool {
 	t, prev := toks[i], toks[i-1]
 	if t.Kind != token.KindKeyword {
 		return false
 	}
 	if onSameLine(prev, t) {
-		if !atArg {
+		if !inParen || (prev.Kind != token.KindLParen && prev.Kind != token.KindComma) || endsType(toks, i) {
 			return false
 		}
 	} else {
@@ -67,14 +67,14 @@ func startsItem(toks []preprocessor.Token, i int, atArg bool) bool {
 	return next.Kind == token.KindIdent || next.Kind == token.KindLBrack || next.Text == "signed" || next.Text == "unsigned"
 }
 
-// typeEnd returns the index of the ';' or ',' after a built-in type, or -1.
-// The type consists of a keyword, its signing and packed dimensions
+// endsType reports whether toks[i], a built-in type keyword, begins a data type
+// that ends at the next ';' or ',': a keyword, its signing and packed dimensions
 // (LRM A.2.2.1 data_type). After "=" that is the default of a type parameter
 // written on the next line, as A.2.1.1 type_assignment and param_assignment
 // allow ("localparam type T =" then "logic [7:0];"), not a new declaration,
 // which names what it declares. Only that exact form is taken as a
 // continuation, so an unfinished "=" before a declaration still ends there.
-func typeEnd(toks []preprocessor.Token, i int) int {
+func endsType(toks []preprocessor.Token, i int) bool {
 	end := min(len(toks), i+lookAhead)
 	i++
 	for i < end && (toks[i].Text == "signed" || toks[i].Text == "unsigned") {
@@ -85,7 +85,7 @@ func typeEnd(toks []preprocessor.Token, i int) int {
 		for ; i < end; i++ {
 			switch toks[i].Kind {
 			case token.KindSemi:
-				return -1 // an unclosed dimension
+				return false // an unclosed dimension
 			case token.KindLBrack:
 				depth++
 			case token.KindRBrack:
@@ -97,10 +97,7 @@ func typeEnd(toks []preprocessor.Token, i int) int {
 		}
 		i++
 	}
-	if i < end && (toks[i].Kind == token.KindSemi || toks[i].Kind == token.KindComma) {
-		return i
-	}
-	return -1
+	return i < end && (toks[i].Kind == token.KindSemi || toks[i].Kind == token.KindComma)
 }
 
 // lookAhead bounds how far endsInSemi looks.
@@ -175,22 +172,6 @@ func isSpacedStar(toks []preprocessor.Token, i int) bool {
 	return toks[i-1].Kind == token.KindAt || i >= 2 && toks[i-1].Kind == token.KindLParen && toks[i-2].Kind == token.KindAt
 }
 
-// itemBlock recognizes braces that can hold further constraint items
-// (LRM 18.5, 18.7) or aggregate members (A.2.2.1). Other braces may be
-// part of an expression, including a replicated concatenation.
-func itemBlock(toks []preprocessor.Token, i int, inBlock bool) bool {
-	if i == 0 {
-		return false
-	}
-	switch toks[i-1].Text {
-	case ")", "else", "->": // conditional, foreach or implication constraint set
-		return inBlock
-	case "with", "struct", "union", "packed":
-		return true
-	}
-	return i >= 2 && toks[i-2].Text == "constraint" && toks[i-1].Kind == token.KindIdent
-}
-
 // closeUnbalanced returns toks with the missing closing brackets added, before
 // a closer of an outer bracket or a keyword of outsideBrackets or blockEnds,
 // and an error for the first of each such group. A line that plainly begins a
@@ -236,46 +217,16 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			out = append(out, closer(missing[j], at))
 		}
 	}
-	// Only a block can contain an item after the unfinished call. A
-	// concatenation (LRM A.8.1) must close along with its contents.
-	// Record block depths so nested expression braces need no search.
-	var blocks []int
-	closeItem := func(i int, atArg bool) {
-		j := 0
-		if atArg && len(blocks) > 0 {
-			j = blocks[len(blocks)-1]
-		}
-		if j < len(open) {
-			add(i, open[j:], toks[i])
-			for _, o := range open[j:] {
-				count[o.Kind]--
-			}
-			open = open[:j]
-		}
-	}
-	typeSemi := -1
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
-		for len(blocks) > 0 && blocks[len(blocks)-1] > len(open) {
-			blocks = blocks[:len(blocks)-1]
-		}
 		if len(open) < forDepth {
 			forDepth = 0
 		}
-		atArg := i > 0 && len(open) > 0 && open[len(open)-1].Kind == token.KindLParen &&
-			(toks[i-1].Kind == token.KindLParen || toks[i-1].Kind == token.KindComma)
-		if i == typeSemi {
-			closeItem(i, true)
-		}
-		if atArg && forDepth == 0 && t.Kind == token.KindKeyword && dataTypeKeywords[t.Text] {
-			// "$bits(logic [7:0];": a type without a declarator belongs
-			// to the call (LRM 20.6.2). Close it at its own semicolon,
-			// even when no new line or declaration follows.
-			if end := typeEnd(toks, i); end >= 0 && toks[end].Kind == token.KindSemi {
-				typeSemi = end
-			}
-		}
-		if i > 0 && i > typeSemi && startsItem(toks, i, atArg) {
+		// Repairing the call closes the whole stack. Do not extend this
+		// same-line recovery across a brace that may hold other items
+		// (for example, a constraint block, LRM 18.5).
+		inParen := len(open) > 0 && open[len(open)-1].Kind == token.KindLParen && count[token.KindLBrace] == 0
+		if i > 0 && startsItem(toks, i, inParen) {
 			// A brace may hold items (a constraint or covergroup body); an
 			// assignment pattern's "'{" holds only values, so a line that
 			// starts an item ends it as it ends "(" and "[".
@@ -287,12 +238,16 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 				if out != nil {
 					out = out[:len(out)-1]
 				}
-				closeItem(i-1, false)
+				add(i-1, open, toks[i-1])
+				open = open[:0]
+				clear(count)
 				out = append(out, toks[i-1])
 			case inner:
-				closeItem(i, atArg)
+				add(i, open, t)
+				open = open[:0]
+				clear(count)
 				out = append(out, semi(t))
-			case len(open) == 0 && operandWanted[toks[i-1].Text] && !(toks[i-1].Kind == token.KindAssign && typeEnd(toks, i) >= 0):
+			case len(open) == 0 && operandWanted[toks[i-1].Text] && !(toks[i-1].Kind == token.KindAssign && endsType(toks, i)):
 				if out == nil {
 					out = append(make([]preprocessor.Token, 0, len(toks)+1), toks[:i]...)
 				}
@@ -313,9 +268,6 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			t.Kind == token.KindTickLBrace || t.Kind == token.KindAttrOpen:
 			if forDepth == 0 && t.Kind == token.KindLParen && i > 0 && toks[i-1].Text == "for" {
 				forDepth = len(open) + 1
-			}
-			if t.Kind == token.KindLBrace && itemBlock(toks, i, len(blocks) > 0 && blocks[len(blocks)-1] == len(open)) {
-				blocks = append(blocks, len(open)+1)
 			}
 			open = append(open, t)
 			count[t.Kind]++
