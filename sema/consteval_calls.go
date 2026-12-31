@@ -405,17 +405,23 @@ func referencesDynamicElement(e BoundExpr) bool {
 			return false
 		}
 		var base BoundExpr
+		var property *Symbol
 		switch n := x.(type) {
 		case *BIndex:
 			base = n.X
 		case *BPartSelect:
 			base = n.X
+		case *BName:
+			property = n.Sym // an implicit this (LRM 8.11)
 		case *BMember:
-			found = n.Sym != nil && isProperty(n.Sym) && !isStaticProperty(n.Sym)
+			property = n.Sym
 		case *BCall:
 			// WalkBound visits the receiver and arguments. The with
 			// expression also belongs to the operand (LRM 7.12).
 			found = n.With != nil && referencesDynamicElement(n.With)
+		}
+		if property != nil && isProperty(property) && !isStaticProperty(property) {
+			found = true
 		}
 		if base != nil {
 			t := Resolve(base.Type())

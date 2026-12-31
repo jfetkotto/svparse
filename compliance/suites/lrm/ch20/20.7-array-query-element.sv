@@ -3,9 +3,10 @@
 module m;
   class C;
     static logic [3:0] shared;
+    localparam int N = $size(shared);
   endclass
   C obj;
-  if ($size(obj.shared) !== 4) $error("a static property is shared");
+  if ($size(obj.shared) !== 4 || C::N !== 4) $error("a static property is shared");
 
   logic [5:0] rows[4];
   int i;

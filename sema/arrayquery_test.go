@@ -93,3 +93,26 @@ endmodule`)
 		}
 	}
 }
+
+// An instance property has the same owner with and without "this" (LRM
+// 8.11, 8.19). A static property belongs to the class itself (LRM 8.9).
+func TestArrayQueryImplicitProperty(t *testing.T) {
+	m, c := model(t, `module top;
+  class C;
+    logic [12:0] prop;
+    static logic [12:0] shared;
+    function int f(); return 0; endfunction
+  endclass
+endmodule`)
+	s := defScope(t, m, c, "top").Lookup("C").Symbol.Child.Lookup("f").Symbol.Child
+	for _, expr := range []string{"$size(prop)", "$size(this.prop)"} {
+		if _, ds := evalStr(t, m, s, expr, nil); len(ds) != 1 || ds[0].Code != diag.CodeNotConstant || ds[0].Clause != "20.7" {
+			t.Errorf("%s: want one nonconstant query diagnostic under 20.7, got %v", expr, ds)
+		}
+	}
+	for _, expr := range []string{"$size(shared)", "$size(this.shared)"} {
+		if v, ok := mustEval(t, m, s, expr).Int64(); !ok || v != 13 {
+			t.Errorf("%s = %d, known=%t, want 13", expr, v, ok)
+		}
+	}
+}
