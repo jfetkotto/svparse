@@ -833,6 +833,11 @@ func (s *Scope) inClass() bool {
 // checkQueryDimension rejects a variable-size dimension after the first,
 // even in a procedural query (LRM 20.7.1). A runtime index is left alone.
 func (b *binder) checkQueryDimension(n *BCall) {
+	// Even a literal dimension is checked only in the generate blocks
+	// that are instantiated (LRM 27.4, 27.5). See Instance.CheckValues.
+	if decided(b.scope) && b.env.instanceOf() == nil {
+		return
+	}
 	t := b.argType(n)
 	if !dynamicArrayQueryType(t) {
 		return
