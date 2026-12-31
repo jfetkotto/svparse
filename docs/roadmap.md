@@ -246,6 +246,8 @@ note under it. The history of how v2.0.1 was built is in git.
       (`T e; z = e[0];`, LRM 11.5.1), `%` of a real (LRM 11.3.1), an event trigger
       or a clock of a wrong type. `T e; e = {1, 2};` is a false error of unsized
       constants (LRM 11.4.12) where `T` is given an array (LRM 10.10).
+      A procedural `$size(T)` also misses a dynamically sized type identifier
+      when the instance gives `T` an array of structs with a queue (LRM 20.7).
 - [ ] `bugfix/foreach-over-an-int`: `foreach (a[i])` over `int a` and `foreach
       (a[i, j])` over `int a [2]` are errors here and not in slang. An `int` "is
       not a packed array" but is selected from "as if it were" (LRM 7.4.1), and

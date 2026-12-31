@@ -680,7 +680,7 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 	// A query of an object can run at simulation time, but a dynamically
 	// sized type identifier is illegal even then (LRM 20.7).
 	if sizeQueries[name] && name != "$bits" && len(n.Args) > 0 {
-		if _, isType := n.Args[0].(*BTypeRef); isType && dynamicArrayQueryType(first) {
+		if _, isType := n.Args[0].(*BTypeRef); isType && dynamicArrayQueryType(b.argType(n)) {
 			b.fixedArrayQueryType(n, first)
 		}
 	}

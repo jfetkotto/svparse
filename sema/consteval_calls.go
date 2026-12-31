@@ -394,6 +394,9 @@ func (b *binder) evalQuery(n *BCall, clause string, f func(Type) (int64, bool)) 
 // many are unpacked. A dynamic dimension stops the walk, while dynamically
 // sized aggregate members affect only the fixed-size test.
 func dimensionsOf(t Type) (dims []Range, unpacked int, complete, dynamic bool) {
+	// The dimension list has its own limit. Check the entire type even
+	// when the requested dimension fits in that list (LRM 20.7).
+	dynamic = dynamicArrayQueryType(t)
 	for i := 0; i < 64; i++ {
 		switch u := Resolve(t).(type) {
 		case *UnpackedArray:
@@ -421,13 +424,11 @@ func dimensionsOf(t Type) (dims []Range, unpacked int, complete, dynamic bool) {
 				if w, ok := Bits(u); ok && w > 0 {
 					dims = append(dims, Range{w - 1, 0})
 				}
-			} else {
-				return dims, unpacked, true, dynamicArrayQueryType(u)
 			}
 		}
-		return dims, unpacked, true, false
+		return dims, unpacked, true, dynamic
 	}
-	return dims, unpacked, false, false
+	return dims, unpacked, false, dynamic
 }
 
 // dynamicArrayQueryType looks for variable-size data without treating members
@@ -453,10 +454,6 @@ func dynamicArrayQueryType(t Type) bool {
 			members = u.Members
 		case *Union:
 			members = u.Members
-		default:
-			if t == String {
-				return true
-			}
 		}
 		for _, m := range members {
 			work = append(work, Resolve(m.Type))
