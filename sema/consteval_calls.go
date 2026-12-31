@@ -41,6 +41,11 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 			n = &now
 		}
 	}
+	if b.effect == nil && sizeQueries[n.Name] && n.Name != "$bits" && len(n.Args) != 0 {
+		if referencesDynamicElement(n.Args[0]) {
+			return b.notConst("20.7", n.src, "%s cannot refer to an element of a dynamic object in a constant expression", n.Name)
+		}
+	}
 	switch n.Name {
 	case "$bits":
 		// A size past the integer $bits returns is a limit of this tool, not
@@ -387,6 +392,49 @@ func (b *binder) evalQuery(n *BCall, clause string, f func(Type) (int64, bool)) 
 		return b.notConst(clause, n.src, "%s of %s is not known at compile time", n.Name, t)
 	}
 	return intConst(svint.FromInt64(32, v)), true
+}
+
+// referencesDynamicElement checks the operand of a constant array query
+// without evaluating it (LRM 20.7, 6.23). A selection can have a fixed-size
+// result even when it selects an array element or character of variable-size
+// storage (LRM 6.16, 7.4), or an instance property (LRM 8.9, 8.19).
+func referencesDynamicElement(e BoundExpr) bool {
+	found := false
+	WalkBound(e, func(x BoundExpr) bool {
+		if found {
+			return false
+		}
+		var base BoundExpr
+		var property *Symbol
+		switch n := x.(type) {
+		case *BIndex:
+			base = n.X
+		case *BPartSelect:
+			base = n.X
+		case *BName:
+			property = n.Sym // an implicit this (LRM 8.11)
+		case *BMember:
+			property = n.Sym
+		case *BCall:
+			// WalkBound visits the receiver and arguments. The with
+			// expression also belongs to the operand (LRM 7.12).
+			found = n.With != nil && referencesDynamicElement(n.With)
+		}
+		if property != nil && isProperty(property) && !isStaticProperty(property) {
+			found = true
+		}
+		if base != nil {
+			t := Resolve(base.Type())
+			switch t.(type) {
+			case *DynamicArray, *Queue, *AssocArray:
+				found = true
+			default:
+				found = t == String
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // dimensionsOf lists the fixed dimensions of a type, unpacked ones first and
