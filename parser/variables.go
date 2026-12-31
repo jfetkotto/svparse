@@ -116,6 +116,13 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 			v.NetType = netType
 			v.NetQualifier = qualifier
 			v.DriveStrength = strength
+			// A trailing '=' already has a syntax error. Keep the broken
+			// assignment so it does not also look absent under LRM 6.3.2.
+			if len(strength) == 2 && v.InitialExpr == nil && len(group) > 1 && group[len(group)-1].Kind == token.KindAssign {
+				bad := &ast.BadExpr{}
+				bad.SetPos(p.namePosition(group[len(group)-1]))
+				v.InitialExpr = bad
+			}
 			// One delay serves every name in the statement, but each Variable
 			// owns its copy so the tree has no shared nodes.
 			v.Delay = delay

@@ -396,3 +396,7 @@
 //= a drive strength separates the net type from reg (LRM 6.7.1)
 (module m
   (variable n <reg> net=wire strength=(strong1,strong0) = 1))
+//= each net has its own assignment under a shared drive strength
+(module m
+  (variable a <logic> net=wire strength=(strong0,strong1) delay=[1] = 1)
+  (variable b <logic> net=wire strength=(strong0,strong1) delay=[1] = 0))

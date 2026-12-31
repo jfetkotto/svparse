@@ -440,8 +440,8 @@ var builtinNets = map[string]bool{
 
 // netRules checks a variable declaration that declares a net: the data type
 // of a built-in net is made of 4-state bits (LRM 6.7.1), a charge strength belongs
-// to a trireg, and a drive strength pairs a 0 strength with a 1 strength,
-// neither of them highz together (LRM 6.3.2). A "const" variable has a value
+// to a trireg, and a drive strength requires a continuous assignment to each
+// net in the same declaration (LRM 6.3.2). A "const" variable has a value
 // (LRM 6.20.6).
 func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	if c.suppress > 0 || s == nil {
@@ -498,6 +498,12 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 		case zero(a) && zero(b) || one(a) && one(b):
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2.2", Severity: diag.Error, Range: n.Pos(),
 				Message: "a drive strength gives one strength for 0 and one for 1"})
+		case !zero(a) && !one(a) || !zero(b) && !one(b):
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "A.2.2.2", Severity: diag.Error, Range: n.Pos(),
+				Message: "a charge strength cannot be part of a drive strength pair"})
+		case n.InitialExpr == nil:
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2", Severity: diag.Error, Range: n.Pos(),
+				Message: "a drive strength requires a continuous assignment to " + n.Name + " in its declaration"})
 		}
 	}
 	// An array of nets has a fixed size, whatever its element type, which the
