@@ -564,6 +564,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			c.indexedCallees(s, x)
 			return false
 		case *ast.Call:
+			c.values(s, x)
 			c.indexedCallee(s, x, nil)
 			if x.With != nil || x.Constraints != nil {
 				// Its iterator is not a name outside it, so only the

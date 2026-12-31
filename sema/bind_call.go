@@ -841,6 +841,11 @@ func (b *binder) checkQueryDimension(n *BCall) {
 	probe := *b
 	probe.set = diag.Set{}
 	probe.quiet = true
+	// The default may select a different dimension in every instance.
+	// CheckValues will supply overrides and generate indices (LRM 23.10, 27.4).
+	if probe.env == nil || probe.env.plain() {
+		probe.env = &Env{open: true}
+	}
 	defer probe.evaluation()()
 	dim, ok := probe.evalInt(n.Args[1])
 	if ok {
