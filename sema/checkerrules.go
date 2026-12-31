@@ -40,6 +40,19 @@ func (c *nameChecker) checkerRules(n *ast.Checker) {
 			}
 		}
 	}
+	// The name walker skips checker scopes, but continuous assignments in
+	// checkers and their generate items (LRM A.1.8, footnote 6) still need
+	// the strength check of LRM 10.3.4, which needs no name resolution.
+	ast.Inspect(n, func(x ast.Node) bool {
+		switch v := x.(type) {
+		case *ast.Checker, *ast.GenerateRegion, *ast.GenerateBlock,
+			*ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateCaseItem:
+			return true
+		case *ast.ContinuousAssign:
+			c.driveStrength(v.Pos(), v.DriveStrength, "A.2.2.2")
+		}
+		return false
+	})
 	vars := map[string]bool{}
 	for _, d := range n.Body {
 		switch v := d.(type) {

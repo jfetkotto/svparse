@@ -61,9 +61,11 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/drive-strength-list-length`: require two drive strengths on
       nets, continuous assignments, gates and UDPs while allowing charge
       and pull strengths (LRM A.2.2.2, A.3.2).
-- [ ] `bugfix/strength-values`: reject `pullup (highz1) (a);` and
+- [x] `bugfix/strength-values`: reject `pullup (highz1) (a);` and
       `assign (weak0,strong0) b=1;` even though both lists have legal
       lengths (LRM A.3.2, A.2.2.2).
+- [ ] `bugfix/switch-drive-strength`: reject a drive strength on a switch
+      such as `tran (strong0,strong1) (a,b);` (LRM 28.3.2, Table 28-2).
 - [x] `bugfix/typed-net-call-recovery`: after `localparam B=$bits(`,
       keep `wire logic n;` or `wire logic #1 n;` on the same or next line
       and the items that follow (LRM A.2.1.3, A.2.2.3, A.8.2).

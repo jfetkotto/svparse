@@ -36,3 +36,39 @@ func TestGateRules(t *testing.T) {
 		}
 	}
 }
+
+// LRM A.2.2.2 and A.3.2 distinguish highz drive substitutions from
+// pull strengths and disallow charge keywords in either kind of pair.
+func TestStrengthValues(t *testing.T) {
+	const prefix = `primitive inv(output y, input a); table 0:1; 1:0; endtable endprimitive
+module m; wire a,b,y; `
+	for _, tc := range []struct{ item, clause string }{
+		{"assign (weak0,strong0) b=1;", "A.2.2.2"},
+		{"assign (highz1,highz0) b=1;", "A.2.2.2"},
+		{"assign (medium,weak1) b=1;", "A.2.2.2"},
+		{"inv (weak1,highz1) u(y,a);", "A.2.2.2"},
+		{"inv (weak0,small) u(y,a);", "A.2.2.2"},
+		{"and (large,weak1) (y,a,b);", "A.2.2.2"},
+		{"pullup (highz1) (a);", "A.3.2"},
+		{"pulldown (highz0) (a);", "A.3.2"},
+		{"pulldown (strong1) (a);", "28.10"},
+		{"pullup (weak0,highz1) (a);", "A.3.2"},
+		{"pulldown (pull1,supply1) (a);", "A.3.2"},
+		{"pullup (small,strong1) (a);", "A.3.2"},
+	} {
+		if ds := checkNames(t, prefix+tc.item+" endmodule"); len(ds) != 1 || ds[0].Clause != tc.clause {
+			t.Errorf("%s: expected 1 %s error, got %+v", tc.item, tc.clause, ds)
+		}
+	}
+	if ds := checkNames(t, prefix+`
+  assign (highz1,supply0) y=a;
+  inv (strong1,highz0) u(y,a);
+  buf (weak0,highz1) (y,b);
+  wire (highz0,pull1) n=a;
+  pulldown (pull0) (b);
+  pullup (supply1,weak0) (a);
+  pulldown (strong0,pull1) (y);
+endmodule`); len(ds) != 0 {
+		t.Errorf("unexpected strength diagnostics: %+v", ds)
+	}
+}
