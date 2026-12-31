@@ -22,3 +22,14 @@ func TestDimensionsOfDynamicAggregateMember(t *testing.T) {
 	fixed.Members = append(fixed.Members, Member{Name: "items", Type: &Queue{Elem: typeInt}})
 	check(true)
 }
+
+func TestArrayQueryDeepAggregate(t *testing.T) {
+	var elem Type = &Queue{Elem: typeInt}
+	for i := 0; i < 64; i++ {
+		elem = &UnpackedArray{Elem: elem, Range: Range{0, 0}}
+	}
+	root := &Struct{Members: []Member{{Name: "items", Type: elem}}}
+	if _, _, _, dynamic := dimensionsOf(root); !dynamic {
+		t.Fatal("lost the queue under 64 fixed dimensions")
+	}
+}

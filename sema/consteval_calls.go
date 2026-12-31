@@ -422,7 +422,7 @@ func dimensionsOf(t Type) (dims []Range, unpacked int, complete, dynamic bool) {
 					dims = append(dims, Range{w - 1, 0})
 				}
 			} else {
-				return dims, unpacked, true, dynamicArrayQueryMember(u, 0, make(map[Type]int))
+				return dims, unpacked, true, dynamicArrayQueryType(u)
 			}
 		}
 		return dims, unpacked, true, false
@@ -430,40 +430,46 @@ func dimensionsOf(t Type) (dims []Range, unpacked int, complete, dynamic bool) {
 	return dims, unpacked, false, false
 }
 
-// dynamicArrayQueryMember looks for variable-size data in an aggregate
-// without treating its members as dimensions of the object (LRM 6.24.3, 20.7).
-// Track the shallowest visit so shared members are inspected within the depth limit.
-func dynamicArrayQueryMember(t Type, depth int, seen map[Type]int) bool {
-	if depth > maxDepth {
-		return false
-	}
-	t = Resolve(t)
-	var members []Member
-	switch u := t.(type) {
-	case *DynamicArray, *Queue, *AssocArray:
-		return true
-	case *UnpackedArray:
-		return dynamicArrayQueryMember(u.Elem, depth+1, seen)
-	case *Struct:
-		members = u.Members
-	case *Union:
-		members = u.Members
-	default:
-		return t == String
-	}
-	if at, ok := seen[t]; ok && at <= depth {
-		return false
-	}
-	seen[t] = depth
-	for _, m := range members {
-		if dynamicArrayQueryMember(m.Type, depth+1, seen) {
+// dynamicArrayQueryType looks for variable-size data without treating members
+// as dimensions of the object (LRM 6.24.3, 20.7). Walk each type once, since
+// aggregates may share types or form cycles in an incomplete declaration.
+func dynamicArrayQueryType(t Type) bool {
+	seen := make(map[Type]bool)
+	work := []Type{Resolve(t)}
+	for len(work) > 0 {
+		t = work[len(work)-1]
+		work = work[:len(work)-1]
+		if seen[t] {
+			continue
+		}
+		seen[t] = true
+		var members []Member
+		switch u := t.(type) {
+		case *DynamicArray, *Queue, *AssocArray:
 			return true
+		case *UnpackedArray:
+			work = append(work, Resolve(u.Elem))
+		case *Struct:
+			members = u.Members
+		case *Union:
+			members = u.Members
+		default:
+			if t == String {
+				return true
+			}
+		}
+		for _, m := range members {
+			work = append(work, Resolve(m.Type))
 		}
 	}
 	return false
 }
 
 func (b *binder) fixedArrayQueryType(n *BCall, t Type) (Const, bool) {
+	if _, isType := n.Args[0].(*BTypeRef); isType {
+		b.errorf(diag.CodeInvalidExpression, "20.7", n.src.Pos(), "%s needs a fixed-size type when given a type identifier", n.Name)
+		return Const{}, false
+	}
 	return b.notConst("20.7", n.src, "%s needs a fixed-size first argument type in a constant expression (got %s)", n.Name, t)
 }
 
