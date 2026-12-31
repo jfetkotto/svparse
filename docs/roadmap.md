@@ -202,8 +202,11 @@ note under it. The history of how v2.0.1 was built is in git.
       with or without parameters, nor one of a
       class in the compilation unit that calls by a hierarchical name.
 - [ ] `bugfix/specializations-named-elsewhere`: the body of a class is not
-      judged with the values of a specialization that only an expression names
-      (`c #(4)::f(v)`), or only a type inside another specialization
+      judged with the values of a specialization named by a static call in
+      another specialization: `Outer#(4) obj;` with `return Inner#(W)::f(b);`
+      in its method misses `localparam int N = a + W;` in the static function
+      `f(int a)` (LRM 8.10, 8.25, 6.20.4). slang reports it. Also missed is
+      a specialization named only by a type inside another specialization
       (`class d #(int M = 1); c #(M)::t x; endclass`): in `class c #(int N = 1);
       typedef int t; int a [N-3]; endclass` as `c #(3)` the size of zero is missed
       (LRM 8.25, 7.4.2). Following types from class to class resolves them anew at each
