@@ -498,6 +498,9 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 		case zero(a) && zero(b) || one(a) && one(b):
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2.2", Severity: diag.Error, Range: n.Pos(),
 				Message: "a drive strength gives one strength for 0 and one for 1"})
+		case !zero(a) && !one(a) || !zero(b) && !one(b):
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "A.2.2.2", Severity: diag.Error, Range: n.Pos(),
+				Message: "a charge strength cannot be part of a drive strength pair"})
 		case n.InitialExpr == nil:
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2", Severity: diag.Error, Range: n.Pos(),
 				Message: "a drive strength requires a continuous assignment to " + n.Name + " in its declaration"})

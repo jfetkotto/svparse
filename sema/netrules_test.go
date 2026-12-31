@@ -182,3 +182,15 @@ func TestNetDriveStrengthBrokenAssignment(t *testing.T) {
 		}
 	}
 }
+
+// Only a drive strength pair can require an assignment (LRM A.2.2.2, 6.3.2).
+func TestNetStrengthChargeInPair(t *testing.T) {
+	for _, pair := range []string{"small,large", "medium,strong1", "strong0,small"} {
+		for _, rhs := range []string{"", " = i"} {
+			src := "module m(input i); wire (" + pair + ") x" + rhs + "; endmodule"
+			if ds := checkNames(t, src); len(ds) != 1 || ds[0].Clause != "A.2.2.2" {
+				t.Errorf("%s: expected one strength error, got %+v", src, ds)
+			}
+		}
+	}
+}
