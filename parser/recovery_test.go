@@ -437,3 +437,12 @@ func TestUnclosedCallBeforeNet(t *testing.T) {
 		}
 	}
 }
+
+func TestStrengthListRecovery(t *testing.T) {
+	for _, item := range []string{"wire (strong1) n;", "wire (strong1,weak0,pull1) n=1;", "wire (strong1,) n;", "wire (strong1 n;"} {
+		src := "module m; " + item + " int zz_x; endmodule"
+		if _, errs := parseSrc(t, src); len(errs) != 1 || !declares(src, true) {
+			t.Errorf("%s: expected one error and the next declaration, got %+v", src, errs)
+		}
+	}
+}

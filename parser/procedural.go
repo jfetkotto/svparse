@@ -94,7 +94,7 @@ func (p *parser) parseItemBody() ast.Stmt {
 func (p *parser) parseContinuousAssign() *ast.ContinuousAssign {
 	n := &ast.ContinuousAssign{}
 	if p.peek().Kind == token.KindLParen {
-		n.DriveStrength = p.parseStrength()
+		n.DriveStrength = p.parseStrength(driveStrength)
 	}
 	if p.peek().Kind == token.KindHash {
 		n.Delay = p.parseDelay3()

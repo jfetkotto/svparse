@@ -163,7 +163,7 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet, netIsType bool) (qualifier
 	// first, and the strength and qualifier cannot follow them.
 	if netIsType && !typ.Signed && !typ.Unsigned && len(typ.PackedDims) == 0 {
 		if tok := p.peek(); tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text] {
-			strength = p.parseStrength()
+			strength = p.parseStrength(netStrength)
 		}
 		qualifier = p.parseNetQualifier("")
 	}
@@ -221,14 +221,24 @@ func (p *parser) parseNetQualifier(have string) string {
 // is the one the declaration has.
 func (p *parser) parseNetPrefix() (qualifier string, strength []string) {
 	if tok := p.peek(); tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text] {
-		strength = p.parseStrength()
+		strength = p.parseStrength(netStrength)
 	}
 	return p.parseNetQualifier(""), strength
 }
 
-// parseStrength parses "(strong0, pull1)" or "(small)", the cursor on '('.
-func (p *parser) parseStrength() []string {
-	p.advance() // '('
+type strengthKind int
+
+const (
+	driveStrength strengthKind = iota
+	netStrength
+	pullStrength
+)
+
+// A drive strength is a pair. Net declarations also admit a charge strength
+// (LRM A.2.1.3, A.2.2.2), and pull gates have their own singleton forms
+// (LRM A.3.2). Leave the net type and pull polarity checks to sema.
+func (p *parser) parseStrength(kind strengthKind) []string {
+	open := p.advance()
 	var out []string
 	afterComma := false
 	for {
@@ -239,6 +249,7 @@ func (p *parser) parseStrength() []string {
 			}
 			break
 		}
+		afterComma = false
 		out = append(out, tok.Text)
 		p.advance()
 		if p.peek().Kind != token.KindComma {
@@ -247,7 +258,22 @@ func (p *parser) parseStrength() []string {
 		p.advance()
 		afterComma = true
 	}
-	p.expectKind("10.3.4", token.KindRParen, "')' to close the drive strength")
+	if !p.expectKind("10.3.4", token.KindRParen, "')' to close the drive strength") || afterComma || len(out) == 2 {
+		return out
+	}
+	if kind == pullStrength {
+		if len(out) != 1 {
+			p.errorf(open, "A.3.2", "expected one or two pull strengths, got %d", len(out))
+		}
+		return out
+	}
+	if kind == netStrength && len(out) == 1 {
+		switch out[0] {
+		case "small", "medium", "large":
+			return out
+		}
+	}
+	p.errorf(open, "A.2.2.2", "expected two drive strengths, got %d", len(out))
 	return out
 }
 

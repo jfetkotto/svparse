@@ -1323,3 +1323,33 @@ func TestNetStrengthMissingExpression(t *testing.T) {
 		"module m; wire (strong0, strong1) logic #1 a = , b = 0; endmodule",
 	)
 }
+
+// LRM A.2.2.2 requires a pair even when the net has an initializer.
+func TestDriveStrengthLength(t *testing.T) {
+	for _, item := range []string{
+		"wire (strong1) a;",
+		"wire (strong1,weak0,pull1) b=1;",
+		"wire (highz0) logic n = 1;",
+		"trireg (weak1) t;",
+		"assign (strong1) y = a;",
+		"assign (strong1,weak0,pull1) y = a;",
+		"and (strong1) (y,a,b);",
+		"and (strong1,weak0,pull1) (y,a,b);",
+		"udp_t (strong1) u(y,a);",
+		"udp_t (strong1,weak0,pull1) u(y,a);",
+	} {
+		if _, errs := parseSrc(t, "module m; "+item+" endmodule"); len(errs) != 1 || errs[0].Clause != "A.2.2.2" {
+			t.Errorf("%s: got %+v", item, errs)
+		}
+	}
+	for _, gate := range []string{"pullup", "pulldown"} {
+		if _, errs := parseSrc(t, "module m; "+gate+" (strong1,weak0,pull1) (y); endmodule"); len(errs) != 1 || errs[0].Clause != "A.3.2" {
+			t.Errorf("%s: got %+v", gate, errs)
+		}
+	}
+	mustAccept(t,
+		"module m; trireg (small) a; trireg (medium) logic b; trireg (large) c; endmodule",
+		"module m; pullup (strong1) (a); pulldown (weak0) (b); pullup (weak0,strong1) (c); endmodule",
+		"module m; wire (highz0,strong1) a=1; assign (strong1,weak0) y=a; udp_t (strong1,weak0) u(y,a); endmodule",
+	)
+}

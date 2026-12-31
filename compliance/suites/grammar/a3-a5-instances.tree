@@ -147,3 +147,15 @@
       (gen-block b))
     (item default
       (gen-block bare))))
+//= drive strength pairs and pull gate singletons
+(module m
+  (continuous-assign strength=(strong1,weak0)
+    (assign = y a))
+  (instantiation udp_t strength=strong0,weak1
+    (instance u
+      (connection . z)
+      (connection . a)))
+  (gate pullup strength=(strong1)
+    (gate-instance _ (b)))
+  (gate pulldown strength=(weak0)
+    (gate-instance _ (c))))

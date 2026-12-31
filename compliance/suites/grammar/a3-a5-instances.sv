@@ -26,3 +26,6 @@ extern module me import p::*; #(parameter int W = 1) (input a); extern interface
 
 //= a conditional operator in the items of a case generate
 module m; case (P) (P > 1 ? 2 : 3): a: begin end P ? (Q ? 1 : 2) : 3, {P ? 1'b1 : 1'b0}, A[(P ? 3 : 2):0]: b: begin end default: ; endcase endmodule
+
+//= drive strength pairs and pull gate singletons
+module m; assign (strong1,weak0) y=a; udp_t (strong0,weak1) u(z,a); pullup (strong1) (b); pulldown (weak0) (c); endmodule
