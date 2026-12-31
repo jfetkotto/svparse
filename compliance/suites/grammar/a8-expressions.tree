@@ -202,3 +202,8 @@
         (assign = z 1))
       (if cond=(&&& c (matches x 5))
         (assign = z 2)))))
+//= type arguments and a cast at the start of a call
+(module m
+  (localparam B = (call $bits <int>))
+  (localparam C = (call $bits <logic signed [7:0]>))
+  (localparam D = (call $shortrealtobits (cast <shortreal> 1))))

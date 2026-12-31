@@ -304,3 +304,27 @@ func TestUnterminatedItemKeepsNamedItem(t *testing.T) {
 		}
 	}
 }
+
+func TestUnclosedCallBeforeDeclaration(t *testing.T) {
+	for _, tail := range []string{
+		"$shortrealtobits( int sentinel;",
+		"$bits( int sentinel;",
+		"f(1, int sentinel;",
+		"f(g( int sentinel;",
+		"f( logic [7:0] sentinel;",
+	} {
+		src := "module m; localparam B = " + tail + " endmodule"
+		f, errs := parseSrc(t, src)
+		if len(errs) == 0 || len(f.Decls) != 1 {
+			t.Fatalf("%s: got %d declarations and %v", src, len(f.Decls), errs)
+		}
+		m := f.Decls[0].(*ast.Container)
+		if m.EndCharacter != strings.Index(src, "endmodule") || len(m.Body) != 2 {
+			t.Errorf("%s: module ends at %d with %d items, errors %v", src, m.EndCharacter, len(m.Body), errs)
+			continue
+		}
+		if v, ok := m.Body[1].(*ast.Variable); !ok || v.Name != "sentinel" {
+			t.Errorf("%s: lost sentinel, got %+v", src, m.Body[1])
+		}
+	}
+}

@@ -40,18 +40,25 @@ var operandWanted = map[string]bool{
 	"?": true, ".": true, "#": true, "assign": true,
 }
 
-// startsItem reports whether toks[i] is the first token of its line and begins
-// an item that cannot continue what came before: a procedural block, a
-// continuous assignment, a typedef or class, or a declaration of a built-in
-// type.
-func startsItem(toks []preprocessor.Token, i int) bool {
-	t := toks[i]
-	if t.Kind != token.KindKeyword || i > 0 && toks[i-1].File == t.File && toks[i-1].Line == t.Line {
+// startsItem recognizes a new item at the start of a line. Inside
+// parentheses a built-in type after "(" or "," can also start an item
+// on the same line. The caller checks for a ';' before the next comma
+// or ')' to distinguish a declaration from a type argument (LRM A.8.2)
+// or a cast (6.24.1).
+func startsItem(toks []preprocessor.Token, i int, inParen bool) bool {
+	t, prev := toks[i], toks[i-1]
+	if t.Kind != token.KindKeyword {
 		return false
 	}
-	switch t.Text {
-	case "assign", "initial", "always", "always_comb", "always_ff", "always_latch", "typedef", "class":
-		return true
+	if onSameLine(prev, t) {
+		if !inParen || (prev.Kind != token.KindLParen && prev.Kind != token.KindComma) {
+			return false
+		}
+	} else {
+		switch t.Text {
+		case "assign", "initial", "always", "always_comb", "always_ff", "always_latch", "typedef", "class":
+			return true
+		}
 	}
 	if !dataTypeKeywords[t.Text] || i+1 >= len(toks) {
 		return false
@@ -216,7 +223,8 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 		if len(open) < forDepth {
 			forDepth = 0
 		}
-		if i > 0 && startsItem(toks, i) {
+		inParen := len(open) > 0 && open[len(open)-1].Kind == token.KindLParen
+		if i > 0 && startsItem(toks, i, inParen) {
 			// A brace may hold items (a constraint or covergroup body); an
 			// assignment pattern's "'{" holds only values, so a line that
 			// starts an item ends it as it ends "(" and "[".

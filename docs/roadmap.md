@@ -49,9 +49,13 @@ note under it. The history of how v2.0.1 was built is in git.
 
 - [x] `bugfix/shortreal-constant-conversions`: evaluate `$shortrealtobits`
       and `$bitstoshortreal` in constant expressions (LRM 11.2.1, 20.5).
-- [ ] `bugfix/unclosed-call-before-declaration`: in
+- [x] `bugfix/unclosed-call-before-declaration`: in
       `module m; localparam B = $shortrealtobits( int sentinel; endmodule`
-      recovery loses the declaration of `sentinel` and the end of the module.
+      recovery keeps `sentinel` and the end of the module (LRM A.8.2).
+- [ ] `bugfix/unclosed-call-before-multiple-declarators`: in
+      `module m; localparam B = $shortrealtobits( int a, b; endmodule`
+      the comma stops the search for a semicolon, so recovery loses both
+      variables and the end of the module.
 - [x] `bugfix/shortreal-precision`: round constant conversions to `shortreal`
       to binary32 precision, including parameters, casts and function
       arguments and returns (LRM 6.12, 6.12.1, 6.24.1).
