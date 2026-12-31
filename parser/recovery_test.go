@@ -383,3 +383,19 @@ func TestUnclosedCallInsideUnfinishedConcatenation(t *testing.T) {
 		}
 	}
 }
+
+func TestTypeArgumentInsideUnfinishedConcatenation(t *testing.T) {
+	for _, prefix := range []string{"{", "{2{", "f({", "1 + {", "1 -> {", "({"} {
+		for _, tail := range []string{"$bits(int;", "$bits(logic [7:0];", "f("} {
+			for _, sep := range []string{" ", "\n"} {
+				src := "module t; localparam Z = " + prefix + tail + sep + "int zz_x; endmodule"
+				f, errs := parseSrc(t, src)
+				m := f.Decls[0].(*ast.Container)
+				if len(errs) == 0 || len(m.Body) != 2 || m.Body[1].(*ast.Variable).Name != "zz_x" ||
+					m.EndLine != strings.Count(src, "\n") || m.EndCharacter != strings.Index(src, "endmodule")-strings.LastIndex(src, "\n")-1 {
+					t.Errorf("lost declaration or module boundary in %q: %v", src, errs)
+				}
+			}
+		}
+	}
+}

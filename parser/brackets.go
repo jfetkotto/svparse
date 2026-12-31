@@ -175,6 +175,22 @@ func isSpacedStar(toks []preprocessor.Token, i int) bool {
 	return toks[i-1].Kind == token.KindAt || i >= 2 && toks[i-1].Kind == token.KindLParen && toks[i-2].Kind == token.KindAt
 }
 
+// itemBlock recognizes braces that can hold further constraint items
+// (LRM 18.5, 18.7) or aggregate members (A.2.2.1). Other braces may be
+// part of an expression, including a replicated concatenation.
+func itemBlock(toks []preprocessor.Token, i int, inBlock bool) bool {
+	if i == 0 {
+		return false
+	}
+	switch toks[i-1].Text {
+	case ")", "else", "->": // conditional, foreach or implication constraint set
+		return inBlock
+	case "with", "struct", "union", "packed":
+		return true
+	}
+	return i >= 2 && toks[i-2].Text == "constraint" && toks[i-1].Kind == token.KindIdent
+}
+
 // closeUnbalanced returns toks with the missing closing brackets added, before
 // a closer of an outer bracket or a keyword of outsideBrackets or blockEnds,
 // and an error for the first of each such group. A line that plainly begins a
@@ -220,23 +236,29 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			out = append(out, closer(missing[j], at))
 		}
 	}
-	// Recovering at a call argument must leave an enclosing constraint
-	// block (LRM 18.5) open for the next item. Outside an argument a
-	// brace can itself be unfinished, as in "{f(1;" before a new item.
+	// Only a block can contain an item after the unfinished call. A
+	// concatenation (LRM A.8.1) must close along with its contents.
+	// Record block depths so nested expression braces need no search.
+	var blocks []int
 	closeItem := func(i int, atArg bool) {
-		j := len(open)
-		for j > 0 && (!atArg || open[j-1].Kind != token.KindLBrace) {
-			j--
-			count[open[j].Kind]--
+		j := 0
+		if atArg && len(blocks) > 0 {
+			j = blocks[len(blocks)-1]
 		}
 		if j < len(open) {
 			add(i, open[j:], toks[i])
+			for _, o := range open[j:] {
+				count[o.Kind]--
+			}
 			open = open[:j]
 		}
 	}
 	typeSemi := -1
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
+		for len(blocks) > 0 && blocks[len(blocks)-1] > len(open) {
+			blocks = blocks[:len(blocks)-1]
+		}
 		if len(open) < forDepth {
 			forDepth = 0
 		}
@@ -268,7 +290,7 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 				closeItem(i-1, false)
 				out = append(out, toks[i-1])
 			case inner:
-				closeItem(i, atArg && onSameLine(toks[i-1], t))
+				closeItem(i, atArg)
 				out = append(out, semi(t))
 			case len(open) == 0 && operandWanted[toks[i-1].Text] && !(toks[i-1].Kind == token.KindAssign && typeEnd(toks, i) >= 0):
 				if out == nil {
@@ -291,6 +313,9 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			t.Kind == token.KindTickLBrace || t.Kind == token.KindAttrOpen:
 			if forDepth == 0 && t.Kind == token.KindLParen && i > 0 && toks[i-1].Text == "for" {
 				forDepth = len(open) + 1
+			}
+			if t.Kind == token.KindLBrace && itemBlock(toks, i, len(blocks) > 0 && blocks[len(blocks)-1] == len(open)) {
+				blocks = append(blocks, len(open)+1)
 			}
 			open = append(open, t)
 			count[t.Kind]++
