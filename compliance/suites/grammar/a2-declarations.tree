@@ -393,3 +393,6 @@
   (localparam B = (call $bits (type-or-expr n)))
   (variable q <logic> net=wire delay=[1])
   (variable r <logic> net=wire delay=[1 2 3]))
+//= a drive strength separates the net type from reg (LRM 6.7.1)
+(module m
+  (variable n <reg> net=wire strength=(strong1,strong0) = 1))

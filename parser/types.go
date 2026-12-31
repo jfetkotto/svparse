@@ -56,6 +56,15 @@ func (p *parser) parseTypeAndName() (ast.Type, preprocessor.Token, bool) {
 	return ast.Type{}, nameTok, ok
 }
 
+// checkNetReg checks the token immediately after a net type keyword.
+// LRM 6.7.1 permits reg after an intervening strength or qualifier, so
+// check before looking past those tokens or resolving a typedef.
+func (p *parser) checkNetReg() {
+	if next := p.peekAt(1); next.Kind == token.KindKeyword && next.Text == "reg" {
+		p.errorf(next, "6.7.1", "reg cannot directly follow the net type %q", p.peek().Text)
+	}
+}
+
 // netTypeAndName parses the "[net_type] data_type name" shape -- LRM
 // 23.2.2.3's net_port_type, e.g. "input wire logic [3:0] req". The net
 // type is recorded in p.netType and surfaces as NetType on the port or
@@ -73,6 +82,7 @@ func (p *parser) netTypeAndName() (ast.Type, preprocessor.Token, bool) {
 	if !netTypeKeywords[p.peek().Text] {
 		return ast.Type{}, preprocessor.Token{}, false
 	}
+	p.checkNetReg()
 	savePos, saveErrs := p.pos, len(p.errs)
 	p.advance() // the net-type keyword
 	if next := p.peek(); netTypeKeywords[next.Text] {
@@ -112,6 +122,7 @@ func (p *parser) consumeNetTypeQualifier() bool {
 	if !netTypeKeywords[p.peek().Text] {
 		return false
 	}
+	p.checkNetReg()
 	// A drive or charge strength and a vectored or scalared qualifier may sit
 	// between the net type and its data type (LRM 6.7, net_declaration); the
 	// data type is what follows them.

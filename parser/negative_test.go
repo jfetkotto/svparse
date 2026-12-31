@@ -1279,3 +1279,40 @@ func TestCallTypeArgumentsAndCasts(t *testing.T) {
 		"module m; localparam B = f(1, int'()); endmodule",
 	)
 }
+
+// LRM 6.7.1 forbids adjacent net type and reg keywords, even when the
+// declaration has multiple names or the tokens come from a macro.
+func TestNetKeywordBeforeReg(t *testing.T) {
+	for _, net := range strings.Fields("supply0 supply1 tri triand trior trireg tri0 tri1 uwire wire wand wor") {
+		for _, src := range []string{
+			"module m; " + net + " reg a, b; endmodule",
+			"module m(inout " + net + " reg a, b); endmodule",
+			"module m(a, b); inout " + net + " reg a, b; endmodule",
+			"`define NET " + net + " reg\nmodule m; `NET n; endmodule",
+		} {
+			if _, errs := parseSrc(t, src); len(errs) != 1 || errs[0].Clause != "6.7.1" {
+				t.Errorf("%s: expected one 6.7.1 error, got %+v", src, errs)
+			}
+		}
+	}
+	mustAccept(t,
+		"module m(output reg a, input wire logic b); reg x; endmodule",
+		"module m; typedef reg r_t; wire r_t a; endmodule",
+		"module m; wire (strong1,strong0) reg n = 1; tri vectored reg [3:0] v; endmodule",
+	)
+}
+
+func TestNetRegRetainsDeclarations(t *testing.T) {
+	f, errs := parseSrc(t, "module m; wire reg #2 n; int q; endmodule")
+	if len(errs) != 1 || errs[0].Clause != "6.7.1" || errs[0].Character != 15 {
+		t.Fatalf("expected one 6.7.1 error at reg, got %+v", errs)
+	}
+	body := f.Decls[0].(*ast.Container).Body
+	if len(body) != 2 {
+		t.Fatalf("expected both declarations, got %+v", body)
+	}
+	n, q := body[0].(*ast.Variable), body[1].(*ast.Variable)
+	if n.Name != "n" || n.NetType != "wire" || n.Type.Name != "reg" || len(n.Delay) != 1 || q.Name != "q" || q.Type.Name != "int" {
+		t.Errorf("unexpected declarations: %+v %+v", n, q)
+	}
+}
