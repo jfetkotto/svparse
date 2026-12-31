@@ -2,9 +2,10 @@ package lint
 
 import (
 	"math/rand"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 )
@@ -100,25 +101,44 @@ func TestOverlappingStatementsMatchAllPairs(t *testing.T) {
 	}
 }
 
-// TestOverlappingStatementsScale guards against pairing every statement with
-// every other: n statements that each write a bit of its own must cost about n.
-func TestOverlappingStatementsScale(t *testing.T) {
-	run := func(n int) time.Duration {
-		groups := make([][]driver, n)
-		for i := range groups {
-			groups[i] = []driver{{proc: &ast.Always{}, strong: true, kind: "continuous",
-				at: ast.Position{Line: i + 1}, region: []selLevel{{lo: int64(i), hi: int64(i)}}}}
-		}
-		start := time.Now()
-		if got := overlappingStatements(&Context{}, groups); len(got) != 0 {
-			t.Fatalf("n=%d: %d overlaps, want none", n, len(got))
-		}
-		return time.Since(start)
+func disjointDrivers(n int) [][]driver {
+	groups := make([][]driver, n)
+	for i := range groups {
+		groups[i] = []driver{{proc: &ast.Always{}, strong: true, kind: "continuous",
+			at: ast.Position{Line: i + 1}, region: []selLevel{{lo: int64(i), hi: int64(i)}}}}
 	}
-	run(1000)
-	small, big := run(20000), run(80000)
-	if big > 12*small+50*time.Millisecond {
-		t.Errorf("80000 statements took %v against %v for 20000: not linear", big, small)
+	return groups
+}
+
+// TestOverlappingStatementsScale guards against pairing every statement with
+// every other. Only statements in a common cluster reach the pairwise search.
+func TestOverlappingStatementsScale(t *testing.T) {
+	groups := disjointDrivers(20000)
+	if got := clusters(groups, allOf(len(groups)), 0); len(got) != 0 {
+		t.Fatalf("disjoint writes left %d candidate clusters, want none", len(got))
+	}
+
+	// Writing the first bit again should bring just those two writes together.
+	last := len(groups) - 1
+	groups[last][0].region = groups[0][0].region
+	got := clusters(groups, allOf(len(groups)), 0)
+	if len(got) != 1 || len(got[0]) != 2 ||
+		!slices.Contains(got[0], 0) || !slices.Contains(got[0], last) {
+		t.Fatalf("want just the first and last writes together, got %d clusters", len(got))
+	}
+}
+
+func BenchmarkOverlappingStatements(b *testing.B) {
+	for _, n := range []int{20000, 80000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			groups := disjointDrivers(n)
+			c := &Context{}
+			for b.Loop() {
+				if got := overlappingStatements(c, groups); len(got) != 0 {
+					b.Fatalf("got %d overlaps, want none", len(got))
+				}
+			}
+		})
 	}
 }
 
