@@ -640,34 +640,46 @@ func (in *Instance) QueryCaseValues(sc *Scope, s *ast.Case) (width int, signed b
 	return c.selectorWidth(), IsSigned(c.typ), values
 }
 
-// selectorWidth counts the bits that may vary independently before the
-// selector is extended for comparison (LRM 12.5, 11.8.2). Adding zero can
-// widen a variable but cannot give it a carry. In (a + b) + 0 the inner
-// sum still takes the full width, so peel only the neutral operations.
+// selectorWidth counts the bits to cover before sign or zero extension
+// (LRM 12.5, 11.8.2). A literal identity can widen a variable but cannot
+// give it a carry. In (a + b) + 0 the inner sum still takes the full width.
 func (c *boundCase) selectorWidth() int {
 	e, own := c.subj.be, c.subj.own
-	zero := func(x BoundExpr) bool {
-		l, ok := x.(*BLiteral)
-		return ok && l.Value.IsKnown() && l.Value.OnesCount() == 0
-	}
 	for {
 		n, ok := e.(*BBinary)
-		if !ok || n.Op != "+" && n.Op != "-" {
-			break
-		}
-		switch {
-		case zero(n.Y):
+		if ok && caseIdentity(n.Op, n.Y) {
 			e, own = n.X, widthOf(n.XSelf)
-		case n.Op == "+" && zero(n.X):
+		} else if ok && (n.Op == "+" || n.Op == "*") && caseIdentity(n.Op, n.X) {
 			e, own = n.Y, widthOf(n.YSelf)
-		default:
-			return c.width
+		} else {
+			break
 		}
 	}
 	if takesWidth(e) {
 		return c.width
 	}
 	return own
+}
+
+// caseIdentity reports whether the literal on the right leaves the value
+// on the left unchanged. An unbased '1 fills the width, and a signed
+// one-bit 1 means -1 in a signed comparison (LRM 5.7.1, 11.8.2).
+func caseIdentity(op string, e BoundExpr) bool {
+	l, ok := e.(*BLiteral)
+	if !ok {
+		return false
+	}
+	v, known := l.Value.Uint64()
+	if !known {
+		return false
+	}
+	switch op {
+	case "+", "-", "<<", ">>", "<<<", ">>>":
+		return v == 0
+	case "*", "/":
+		return v == 1 && l.Kind != ast.LitUnbasedUnsized && !(IsSigned(l.Type()) && l.Value.Width() == 1)
+	}
+	return false
 }
 
 // QueryCaseItem finds the item of the case statement s, written in scope sc, that
