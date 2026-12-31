@@ -1326,25 +1326,28 @@ func TestNetStrengthMissingExpression(t *testing.T) {
 
 // LRM A.2.2.2 requires a pair even when the net has an initializer.
 func TestDriveStrengthLength(t *testing.T) {
-	for _, item := range []string{
-		"wire (strong1) a;",
-		"wire (strong1,weak0,pull1) b=1;",
-		"wire (highz0) logic n = 1;",
-		"trireg (weak1) t;",
-		"assign (strong1) y = a;",
-		"assign (strong1,weak0,pull1) y = a;",
-		"and (strong1) (y,a,b);",
-		"and (strong1,weak0,pull1) (y,a,b);",
-		"udp_t (strong1) u(y,a);",
-		"udp_t (strong1,weak0,pull1) u(y,a);",
+	const (
+		single = "expected 2 drive strengths, got 1"
+		triple = "expected 2 drive strengths, got 3"
+		pull   = "expected 1 or 2 pull strengths, got 3"
+	)
+	for _, tc := range []struct{ item, clause, want string }{
+		{"wire (strong1) a;", "A.2.2.2", single},
+		{"wire (strong1,weak0,pull1) b=1;", "A.2.2.2", triple},
+		{"wire (highz0) logic n = 1;", "A.2.2.2", single},
+		{"trireg (weak1) t;", "A.2.2.2", single},
+		{"assign (strong1) y = a;", "A.2.2.2", single},
+		{"assign (strong1,weak0,pull1) y = a;", "A.2.2.2", triple},
+		{"and (strong1) (y,a,b);", "A.2.2.2", single},
+		{"and (strong1,weak0,pull1) (y,a,b);", "A.2.2.2", triple},
+		{"udp_t (strong1) u(y,a);", "A.2.2.2", single},
+		{"udp_t (strong1,weak0,pull1) u(y,a);", "A.2.2.2", triple},
+		{"pullup (strong1,weak0,pull1) (y);", "A.3.2", pull},
+		{"pulldown (strong1,weak0,pull1) (y);", "A.3.2", pull},
 	} {
-		if _, errs := parseSrc(t, "module m; "+item+" endmodule"); len(errs) != 1 || errs[0].Clause != "A.2.2.2" {
-			t.Errorf("%s: got %+v", item, errs)
-		}
-	}
-	for _, gate := range []string{"pullup", "pulldown"} {
-		if _, errs := parseSrc(t, "module m; "+gate+" (strong1,weak0,pull1) (y); endmodule"); len(errs) != 1 || errs[0].Clause != "A.3.2" {
-			t.Errorf("%s: got %+v", gate, errs)
+		_, errs := parseSrc(t, "module m; "+tc.item+" endmodule")
+		if len(errs) != 1 || errs[0].Clause != tc.clause || errs[0].Message != tc.want {
+			t.Errorf("%s: want one %s error %q, got %+v", tc.item, tc.clause, tc.want, errs)
 		}
 	}
 	mustAccept(t,

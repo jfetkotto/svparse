@@ -263,7 +263,7 @@ func (p *parser) parseStrength(kind strengthKind) []string {
 	}
 	if kind == pullStrength {
 		if len(out) != 1 {
-			p.errorf(open, "A.3.2", "expected one or two pull strengths, got %d", len(out))
+			p.errorf(open, "A.3.2", "expected 1 or 2 pull strengths, got %d", len(out))
 		}
 		return out
 	}
@@ -273,7 +273,7 @@ func (p *parser) parseStrength(kind strengthKind) []string {
 			return out
 		}
 	}
-	p.errorf(open, "A.2.2.2", "expected two drive strengths, got %d", len(out))
+	p.errorf(open, "A.2.2.2", "expected 2 drive strengths, got %d", len(out))
 	return out
 }
 
