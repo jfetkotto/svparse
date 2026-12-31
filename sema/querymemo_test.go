@@ -86,3 +86,40 @@ func FuzzInstanceQueryMemo(f *testing.F) {
 		}
 	})
 }
+
+// FuzzQueryCaseValues exercises context propagation without changing an earlier
+// standalone query of the selector or its items (LRM 12.5, 11.8.2).
+func FuzzQueryCaseValues(f *testing.F) {
+	f.Add("v + v", "2'd3 + 2'd1", "3'd5")
+	f.Add("v", "'1", "32'd0")
+	f.Add("v", "missing", "0")
+	f.Add("v", "1.5", "0")
+	f.Add("v", `{200000{"a"}}`, "0")
+	f.Fuzz(func(t *testing.T, selector, a, b string) {
+		parse := func(src string) ast.Expr {
+			toks, _ := preprocessor.Preprocess("e.sv", src, nil)
+			e, errs := parser.ParseExpr(toks)
+			if len(errs) != 0 {
+				return nil
+			}
+			return e
+		}
+		s, x, y := parse(selector), parse(a), parse(b)
+		if s == nil || x == nil || y == nil {
+			return
+		}
+		m, c := model(t, "module top; logic [1:0] v; endmodule")
+		sc := defScope(t, m, c, "top")
+		in := m.NewInstance(nil)
+		cs := &ast.Case{Kind: "case", Subject: s, Items: []ast.CaseItem{{Exprs: []ast.Expr{x, y}}}}
+		be, _ := in.Query(sc, s)
+		original := be.Type()
+		w, _, vs := in.QueryCaseValues(sc, cs)
+		if w != 0 && (len(vs) != 2 || vs[0].Width() != vs[1].Width() || vs[0].Width() < w) {
+			t.Fatalf("selector width %d, items %v", w, vs)
+		}
+		if be.Type() != original {
+			t.Error("case changed the type of a prior query")
+		}
+	})
+}

@@ -609,6 +609,43 @@ func defaultItem(s *ast.Case) int {
 	return slices.IndexFunc(s.Items, func(it ast.CaseItem) bool { return it.Default })
 }
 
+// QueryCaseValues gives the width of the selector before extension, whether
+// comparisons are signed, and the constant item values in comparison order.
+// The selector need not be constant: its operators take their context from
+// all items, but a narrow variable can still name only its own values (LRM
+// 12.5, 11.8.2). The width is zero if the operands are not all integral, an
+// item is not constant, or the values together exceed svint.MaxWidth bits.
+func (in *Instance) QueryCaseValues(sc *Scope, s *ast.Case) (width int, signed bool, values []svint.Value) {
+	if s == nil || s.Subject == nil || s.Inside || s.Matches {
+		return 0, false, nil
+	}
+	b := in.binder(sc)
+	b.quiet = true
+	defer b.evaluation()()
+	c := b.bindCase(s.Subject, caseExprs(s), false)
+	if !c.all || c.width <= 0 || c.width > svint.MaxWidth/max(1, len(c.items)) || len(c.subj.ds) != 0 {
+		return 0, false, nil
+	}
+	values = make([]svint.Value, len(c.items))
+	for i := range c.items {
+		e := &c.items[i]
+		b.reach(e)
+		v, ok := b.eval(e.be)
+		if !ok || v.Kind != ConstInt || b.set.Len() != 0 {
+			return 0, false, nil
+		}
+		b.caseValue(c, &v)
+		values[i] = v.Int
+	}
+	// A context-independent value only gains copies of the sign bit or
+	// zeros, even for an operator such as a bitwise OR (see takesWidth).
+	width = c.subj.own
+	if c.subj.width {
+		width = c.width
+	}
+	return width, IsSigned(c.typ), values
+}
+
 // QueryCaseItem finds the item of the case statement s, written in scope sc, that
 // the instance runs, for a caller that only asks (see Query): its index, that of
 // the default if no other matches, or -1 if none is run (LRM 12.5). known is set

@@ -139,3 +139,39 @@ endmodule`
 		t.Errorf("got %v\nwant %v", got, want)
 	}
 }
+
+// The widest case expression sets the context for both the selector and
+// every item (LRM 12.5, 11.8.2). Only a context-dependent sum gains a carry.
+func TestLatchCaseWidths(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		latch      bool
+	}{
+		{"carry", "case (a + b) 0, 1, 2, 3: y = 1; endcase", true},
+		{"late wide item", "case (a + b) 2'd0, 2'd1, 2'd2, 3'd3: y = 1; endcase", true},
+		{"two-bit sum", "case (a + b) 2'd0, 2'd1, 2'd2, 2'd3: y = 1; endcase", false},
+		{"fixed selector", "case (a) 0, 1, 2, 3: y = 1; endcase", false},
+		{"bitwise selector", "case (a | b) 0, 1, 2, 3: y = 1; endcase", false},
+		{"fill item", "case (a) '0, 1, 2, '1: y = 1; endcase", true},
+		{"casez sign", "casez (s) 3'sb0??, 3'sb1??: y = 1; endcase", false},
+		{"casez sign conflict", "casez (s) 3'sb0??, 3'sb10?: y = 1; endcase", true},
+		{"default", "case (a + b) 0, 1, 2, 3: y = 1; default: y = 0; endcase", false},
+		{"item carry", "case (a) 2'd3 + 2'd1, 2'd1, 2'd2, 3'd3: y = 1; endcase", true},
+		{"signed selector", "case (s) 0, 1, -2, -1: y = 1; endcase", false},
+		{"mixed signs", "case (s) 0, 1, 2, 3, 4'd9: y = 1; endcase", false},
+		{"signed hole", "case (s) 0, 1, 2, 3: y = 1; endcase", true},
+		{"casez carry", "casez (a + b) 2'b0?, 2'b1?, 3'd7: y = 1; endcase", true},
+		{"casex fill", "casex (a + b) 3'b1xx, 'x: y = 1; endcase", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "module top(input [1:0] a, b, input signed [1:0] s, output logic y); always_comb " + tc.body + " endmodule"
+			want := 0
+			if tc.latch {
+				want = 1
+			}
+			if got := findings(t, "latch-inferred", src); len(got) != want {
+				t.Errorf("want latch %v, got %v", tc.latch, got)
+			}
+		})
+	}
+}
