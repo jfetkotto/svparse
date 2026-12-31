@@ -206,7 +206,10 @@ note under it. The history of how v2.0.1 was built is in git.
       another specialization: `Outer#(4) obj;` with `return Inner#(W)::f(b);`
       in its method misses `localparam int N = a + W;` in the static function
       `f(int a)` (LRM 8.10, 8.25, 6.20.4). slang reports it. Also missed is
-      a specialization named only by a type inside another specialization
+      one named only in a generate header: `if (C#(4)::K) begin : g end`,
+      and likewise the expressions of a generate case or loop (LRM 27.4,
+      27.5). The assignment checker leaves those headers to elaboration.
+      It also misses a specialization named only by a type inside another specialization
       (`class d #(int M = 1); c #(M)::t x; endclass`): in `class c #(int N = 1);
       typedef int t; int a [N-3]; endclass` as `c #(3)` the size of zero is missed
       (LRM 8.25, 7.4.2). Following types from class to class resolves them anew at each

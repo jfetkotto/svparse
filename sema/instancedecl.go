@@ -31,8 +31,21 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 		if sym, ok := s.Own(n.Name); ok && sym.Decl == n && sym.Kind == SymParameter {
 			b := in.binder(s)
 			defer b.evaluation()()
-			b.paramValue(sym)
-			return b.diags()
+			b.methodDefault = true
+			if n.Type.Name != "" && IsInvalid(b.typeOfSymbol(sym)) && !needsTarget(n.DefaultExpr) {
+				// Even when T::t is still unknown, a self-determined
+				// initializer such as $random() can be checked (LRM 11.2.1).
+				b.evalText(b.bindSelf(n.DefaultExpr))
+			} else {
+				b.paramValue(sym)
+			}
+			ds := b.diags()
+			if len(ds) != 0 && in.m.hasOpenBase(enclosingClass(s)) {
+				// A missing member may come from the base (LRM 8.13).
+				// Follow the same rule as CheckNames.
+				ds = slices.DeleteFunc(ds, func(d diag.Diagnostic) bool { return d.Code == diag.CodeUndeclared })
+			}
+			return ds
 		}
 	case *ast.Variable:
 		return in.checkNetData(s, n)

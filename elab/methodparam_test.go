@@ -61,3 +61,88 @@ endmodule`
 		t.Fatalf("want one nonconstant parameter, got %v", ds)
 	}
 }
+
+// The lexical binder cannot follow all members of a type parameter or of
+// a base class supplied by one (LRM 8.13, 8.25). A localparam can reach such
+// a name through another parameter's initializer.
+func TestMethodParameterThroughTypeParameter(t *testing.T) {
+	const src = `class pkt;
+  localparam int WIDTH=8;
+  typedef int t;
+  static function int width(); return 8; endfunction
+endclass
+class driver #(type T=pkt);
+  localparam int CL=T::WIDTH;
+  function int bytes();
+    localparam int N=T::WIDTH/8;
+    localparam T::t A=42;
+    localparam int M=CL;
+    localparam int D=T::width();
+    return N+A+M+D;
+  endfunction
+endclass
+class driver2 #(type T=pkt) extends T;
+  function int bytes();
+    localparam int N=WIDTH/8;
+    localparam t A=42;
+    localparam int M=width();
+    return N+A+M;
+  endfunction
+endclass
+module top; driver #(pkt) d; driver2 #(pkt) d2; endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if len(ds) != 0 {
+		t.Fatalf("unexpected diagnostics: %v", ds)
+	}
+}
+
+func TestMethodParameterUnresolvedNames(t *testing.T) {
+	const src = `class C;
+  function int f(int a);
+    localparam int X=missing;
+    localparam int Y=unknown();
+    localparam int Z=a;
+    return X+Y+Z;
+  endfunction
+endclass
+module top; C c; endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if len(ds) != 3 || ds[0].Code != diag.CodeUndeclared || ds[1].Code != diag.CodeUndeclared || ds[2].Code != diag.CodeNotConstant {
+		t.Fatalf("want one error per initializer, got %v", ds)
+	}
+}
+
+func TestMethodParameterCycle(t *testing.T) {
+	const src = `class C #(int W=0);
+  localparam int A=A;
+  function int f();
+    localparam int N=A;
+    localparam int R=$random();
+    return 1;
+  endfunction
+endclass
+module top; C#(1) c; endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if len(ds) != 2 || ds[0].Code != diag.CodeCircularParameter || ds[1].Code != diag.CodeNotConstant {
+		t.Fatalf("want a cycle and a nonconstant initializer, got %v", ds)
+	}
+}
+
+func TestMethodParameterWithUnknownBase(t *testing.T) {
+	const src = `class pkt;
+  typedef int t;
+  localparam int WIDTH=8;
+endclass
+class C #(type T=pkt) extends T;
+  function int f();
+    localparam T::t N=$random();
+    localparam int M=WIDTH+$random();
+    return 1;
+  endfunction
+endclass
+module top; C#(pkt) c; endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if len(ds) != 2 || ds[0].Code != diag.CodeNotConstant || ds[1].Code != diag.CodeNotConstant {
+		t.Fatalf("want both nonconstant calls, got %v", ds)
+	}
+}

@@ -91,6 +91,10 @@ type binder struct {
 	scope *Scope
 	set   diag.Set
 	env   *Env
+	// methodDefault is set only when checking a method localparam for
+	// constancy. A name its specialization cannot bind may be inherited
+	// through a type parameter (LRM 8.25). See CheckDeclaration.
+	methodDefault bool
 	// operands holds the replications met as an operand in braces, which judge a
 	// multiplier of zero (see join).
 	operands map[*ast.Replicate]bool
@@ -459,8 +463,8 @@ func (b *binder) resolveNamed(t *ast.Type, name ast.Node) Type {
 			return c // the std package's classes, by name or as std::name (LRM 9.7, 15.3, 15.4)
 		}
 	}
-	if sym == nil && strings.Contains(t.PackageQualifier, "::") {
-		// "T::a::b" under a type parameter: what T stands for is not known
+	if sym == nil && t.PackageQualifier != "" && (strings.Contains(t.PackageQualifier, "::") || inClassMethod(b.scope)) {
+		// "T::a::b", or "T::t" in a method: what T stands for is not known
 		// until it is overridden.
 		if first := b.scope.Lookup(splitQual(t.PackageQualifier)[0]).Symbol; first != nil && first.Kind == SymTypeParam {
 			return Invalid
