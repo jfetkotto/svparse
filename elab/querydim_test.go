@@ -10,10 +10,14 @@ func TestQueryDimensionInInstance(t *testing.T) {
 	const assign = `module m #(parameter D=1, K=2); int a[2][][4]; if(D==1) begin:g initial begin int x; x=$size(a,K); end end endmodule module top; `
 	const comb = `module m #(parameter D=1, K=2); int a[2][][4]; if(D==1) begin:g int x; always_comb x=$size(a,K); end endmodule module top; `
 	const init = `module m #(parameter D=1, K=2); int a[2][][4]; if(D==1) begin:g int x=$size(a,K); end endmodule module top; `
+	const iter = `module m #(parameter D=1); int item[2][][4]; int v[2][3][4]; if(D==1) begin:g initial begin int x; x = v.sum() with ($size(item,2)); end end endmodule module top; m #(1) u(); endmodule`
+	const iterBad = `module m #(parameter D=1); int item[3][4]; int v[2][3][]; if(D==1) begin:g initial begin int x; x = v.sum() with ($size(item,2)); end end endmodule module top; m #(1) u(); endmodule`
 	for _, tc := range []struct {
 		src  string
 		want int
 	}{
+		{iter, 0},
+		{iterBad, 1},
 		{assign + "m #(1) u(); endmodule", 1},
 		{assign + "m #(2) u(); endmodule", 0},
 		{assign + "m #(1,3) u(); endmodule", 0},

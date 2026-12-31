@@ -685,7 +685,9 @@ func (c *assignChecker) withCallees(s *sema.Scope, call *ast.Call, shadow []stri
 func (c *assignChecker) indexedCallee(s *sema.Scope, e *ast.Call, shadow []string) {
 	// Both the statement walk and the separate walk of assignment operands
 	// reach calls here. A query dimension can be a genvar (LRM 20.7.1, 27.4).
-	c.values(s, e)
+	if len(shadow) == 0 {
+		c.values(s, e)
+	}
 	f, ok := e.Func.(*ast.MemberSelect)
 	if !ok || !ast.SelectsElement(f.X) {
 		return

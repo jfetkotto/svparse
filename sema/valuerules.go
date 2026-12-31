@@ -208,17 +208,24 @@ func (in *Instance) CheckValues(s *Scope, n ast.Node, reach Reach) []diag.Diagno
 	case *ast.Call:
 		// A generate index or parameter can pick a variable-size dimension
 		// only in some instances (LRM 20.7.1, 27.4).
-		if id, ok := n.Func.(*ast.Ident); ok && sizeQueries[id.Name] && id.Name != "$bits" && len(n.Args) == 2 {
-			return in.judge(func(a asker) []diag.Diagnostic {
-				_, ds := a.Query(s, n)
-				for _, d := range ds {
-					if d.Clause == "20.7.1" && d.Range == n.Pos() {
-						return []diag.Diagnostic{d}
-					}
-				}
+		// Bind a with clause as part of its call so that its iterator
+		// shadows any outer name (LRM 7.12). Check its queries together.
+		if n.With == nil && n.Constraints == nil {
+			id, ok := n.Func.(*ast.Ident)
+			if !ok || !sizeQueries[id.Name] || id.Name == "$bits" || len(n.Args) != 2 {
 				return nil
-			})
+			}
 		}
+		return in.judge(func(a asker) []diag.Diagnostic {
+			_, ds := a.Query(s, n)
+			var out []diag.Diagnostic
+			for _, d := range ds {
+				if d.Clause == "20.7.1" {
+					out = append(out, d)
+				}
+			}
+			return out
+		})
 	case *ast.Variable:
 		var out []diag.Diagnostic
 		switch unparen(n.InitialExpr).(type) {
