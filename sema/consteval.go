@@ -728,6 +728,16 @@ func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 
 func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 	switch n := be.(type) {
+	case *BBad:
+		// A name that did not bind may belong to the type supplied for
+		// a class parameter (LRM 8.25). Leave missing names to the name
+		// check. This also applies when one parameter reads another.
+		if b.methodDefault {
+			switch n.Source().(type) {
+			case *ast.Ident, *ast.ScopedName, *ast.Call:
+				return b.noValue()
+			}
+		}
 	case *BLiteral:
 		return b.evalLiteral(n)
 	case *BName:

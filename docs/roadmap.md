@@ -33,10 +33,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/constant-array-query-dynamic-element`: direct constant array
       queries reject an element of a dynamic object anywhere in the first
       argument, even if its result has a fixed width (LRM 20.7, 6.23).
-- [ ] `bugfix/class-method-localparam-not-constant`: with
-      `class C; function int f(); localparam int N = $random(); return N;`
-      `endfunction endclass`, calling `obj.f()` misses the nonconstant initializer
-      (LRM 6.20.4). This also hides illegal constant queries of `this.prop`.
+- [x] `bugfix/class-method-localparam-not-constant`: check local parameter
+      initializers in methods with the class specialization's parameters,
+      including unused declarations and nested blocks (LRM 6.20.4, 8.25).
 - [ ] `bugfix/type-operator-dynamic-element`: with `logic [5:0] rows[];`,
       `var type(rows[0]) v;` accepts an element of a dynamic object (LRM
       6.23). Reuse the check in `referencesDynamicElement` for the operand.
@@ -203,8 +202,14 @@ note under it. The history of how v2.0.1 was built is in git.
       with or without parameters, nor one of a
       class in the compilation unit that calls by a hierarchical name.
 - [ ] `bugfix/specializations-named-elsewhere`: the body of a class is not
-      judged with the values of a specialization that only an expression names
-      (`c #(4)::f(v)`), or only a type inside another specialization
+      judged with the values of a specialization named by a static call in
+      another specialization: `Outer#(4) obj;` with `return Inner#(W)::f(b);`
+      in its method misses `localparam int N = a + W;` in the static function
+      `f(int a)` (LRM 8.10, 8.25, 6.20.4). slang reports it. Also missed is
+      one named only in a generate header: `if (C#(4)::K) begin : g end`,
+      and likewise the expressions of a generate case or loop (LRM 27.4,
+      27.5). The assignment checker leaves those headers to elaboration.
+      It also misses a specialization named only by a type inside another specialization
       (`class d #(int M = 1); c #(M)::t x; endclass`): in `class c #(int N = 1);
       typedef int t; int a [N-3]; endclass` as `c #(3)` the size of zero is missed
       (LRM 8.25, 7.4.2). Following types from class to class resolves them anew at each

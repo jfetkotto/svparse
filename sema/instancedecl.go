@@ -21,6 +21,36 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 		return nil
 	}
 	switch n := d.(type) {
+	case *ast.Parameter:
+		// A method localparam needs a constant initializer (LRM 6.20.4)
+		// even when nothing reads it. Check it with the class specialization
+		// that determines the types and values in the body (LRM 8.25).
+		if n.DefaultExpr == nil || !inClassMethod(s) {
+			return nil
+		}
+		if sym, ok := s.Own(n.Name); ok && sym.Decl == n && sym.Kind == SymParameter {
+			b := in.binder(s)
+			defer b.evaluation()()
+			b.methodDefault = true
+			if n.Type.Name != "" && IsInvalid(b.typeOfSymbol(sym)) && !needsTarget(n.DefaultExpr) {
+				// Even when T::t is still unknown, a self-determined
+				// initializer such as $random() can be checked (LRM 11.2.1).
+				b.evalText(b.bindSelf(n.DefaultExpr))
+			} else {
+				b.paramValue(sym)
+			}
+			ds := b.diags()
+			if len(ds) != 0 && in.m.hasOpenBase(enclosingClass(s)) {
+				// A missing member may come from the base (LRM 8.13).
+				// Follow the same rule as CheckNames.
+				ds = slices.DeleteFunc(ds, func(d diag.Diagnostic) bool { return d.Code == diag.CodeUndeclared })
+			}
+			return ds
+		}
+	case *ast.TypeAlias:
+		if in.env != nil && len(in.env.Types) != 0 && dependentAlias(s, &n.Type) {
+			return in.checkAliasMember(s, &n.Type)
+		}
 	case *ast.Variable:
 		return in.checkNetData(s, n)
 	case *ast.Port:
@@ -29,6 +59,33 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 		return in.checkEnumBase(s, n)
 	}
 	return nil
+}
+
+// A typedef may select a type through a type parameter, but the
+// specialization must supply a scope with that type (LRM 8.23, 8.25).
+func (in *Instance) checkAliasMember(s *Scope, t *ast.Type) []diag.Diagnostic {
+	param := s.Lookup(t.PackageQualifier).Symbol
+	typ, ok := in.env.Types[param]
+	if !ok || unknownType(typ) || isTypeParam(Resolve(typ)) {
+		return nil
+	}
+	b := in.binder(s)
+	if cl, ok := Resolve(typ).(*Class); ok {
+		member := b.classMember(cl, t.Name)
+		if member != nil && member.Kind.IsType() || member == nil && b.openClass(cl) {
+			return nil
+		}
+	}
+	b.errorf(diag.CodeInvalidType, "8.23", t.Position, "%s has no member type %q", typ, t.Name)
+	return b.diags()
+}
+
+// A declaration in a method can be inside statement blocks (LRM 8.6, 9.3).
+func inClassMethod(s *Scope) bool {
+	for s != nil && s.Kind == ScopeBlock {
+		s = s.Parent
+	}
+	return s != nil && s.Kind == ScopeSubroutine && s.Parent != nil && s.Parent.Kind == ScopeClass
 }
 
 // CheckSizes reports a variable, net, port, parameter or typedef whose type is

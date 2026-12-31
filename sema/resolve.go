@@ -91,6 +91,10 @@ type binder struct {
 	scope *Scope
 	set   diag.Set
 	env   *Env
+	// methodDefault is set only when checking a method localparam for
+	// constancy. A name its specialization cannot bind may be inherited
+	// through a type parameter (LRM 8.25). See CheckDeclaration.
+	methodDefault bool
 	// operands holds the replications met as an operand in braces, which judge a
 	// multiplier of zero (see join).
 	operands map[*ast.Replicate]bool
@@ -583,6 +587,10 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	b.withScope(sym.Scope, func() {
 		switch u := td.Underlying.(type) {
 		case *ast.TypeAlias:
+			if dependentAlias(sym.Scope, &u.Type) {
+				target = Invalid
+				break
+			}
 			target = b.resolveType(&u.Type)
 		case *ast.Enum:
 			var open *Alias

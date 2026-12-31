@@ -420,10 +420,13 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)
+			for _, d := range c.inst.CheckDeclaration(s, x) {
+				c.report(d)
+			}
 		case *ast.Arg:
 			c.noteType(s, x)
 			c.values(s, x)
-		case *ast.TypeExpr:
+		case *ast.TypeExpr, *ast.ParameterizedName:
 			c.noteType(s, x)
 		case *ast.Case:
 			// An item that is not run is judged like the branch of an if that
@@ -499,6 +502,9 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			}
 			return false
 		case *ast.Parameter:
+			for _, d := range c.inst.CheckDeclaration(s, x) {
+				c.report(d)
+			}
 			c.sized = append(c.sized, sizedDecl{s, x})
 			// A default converts to the parameter's declared type (LRM 6.20.2).
 			if x.DefaultExpr != nil && x.Name != "" && !x.IsSpecparam && x.Type.Name != "type" && x.Type.Name != "" {
@@ -615,6 +621,9 @@ func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Node, shadow ...stri
 		return
 	}
 	ast.Inspect(e, func(x ast.Node) bool {
+		if pn, ok := x.(*ast.ParameterizedName); ok {
+			c.noteType(s, pn)
+		}
 		if call, ok := x.(*ast.Call); ok {
 			c.indexedCallee(s, call, shadow)
 			if call.With != nil || call.Constraints != nil {
