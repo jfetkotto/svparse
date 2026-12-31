@@ -159,6 +159,8 @@ func TestLatchCaseWidths(t *testing.T) {
 		{"shift by zero", "case (a << 0) 0, 1, 2, 3: y = 1; endcase", false},
 		{"multiply with carry", "case (a * b) 0, 1, 2, 3: y = 1; endcase", true},
 		{"multiply by fill", "case (a * '1) 0, 1, 2, 3: y = 1; endcase", true},
+		{"unsigned multiplication", "case (a * 1'sb1) 0, 1, 2, 3: y = 1; endcase", false},
+		{"unsigned item", "case (1'sb1 * s) 0, 1, 2, 3, 4'd7: y = 1; endcase", false},
 		{"multiply by negative one", "case (s * 1'sb1) 0, 1, -2, -1: y = 1; endcase", true},
 		{"late wide item", "case (a + b) 2'd0, 2'd1, 2'd2, 3'd3: y = 1; endcase", true},
 		{"two-bit sum", "case (a + b) 2'd0, 2'd1, 2'd2, 2'd3: y = 1; endcase", false},

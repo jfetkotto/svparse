@@ -647,9 +647,9 @@ func (c *boundCase) selectorWidth() int {
 	e, own := c.subj.be, c.subj.own
 	for {
 		n, ok := e.(*BBinary)
-		if ok && caseIdentity(n.Op, n.Y) {
+		if ok && caseIdentity(n.Op, n.Y, IsSigned(c.typ)) {
 			e, own = n.X, widthOf(n.XSelf)
-		} else if ok && (n.Op == "+" || n.Op == "*") && caseIdentity(n.Op, n.X) {
+		} else if ok && (n.Op == "+" || n.Op == "*") && caseIdentity(n.Op, n.X, IsSigned(c.typ)) {
 			e, own = n.Y, widthOf(n.YSelf)
 		} else {
 			break
@@ -664,7 +664,7 @@ func (c *boundCase) selectorWidth() int {
 // caseIdentity reports whether the literal on the right leaves the value
 // on the left unchanged. An unbased '1 fills the width, and a signed
 // one-bit 1 means -1 in a signed comparison (LRM 5.7.1, 11.8.2).
-func caseIdentity(op string, e BoundExpr) bool {
+func caseIdentity(op string, e BoundExpr, signed bool) bool {
 	l, ok := e.(*BLiteral)
 	if !ok {
 		return false
@@ -677,7 +677,7 @@ func caseIdentity(op string, e BoundExpr) bool {
 	case "+", "-", "<<", ">>", "<<<", ">>>":
 		return v == 0
 	case "*", "/":
-		return v == 1 && l.Kind != ast.LitUnbasedUnsized && !(IsSigned(l.Type()) && l.Value.Width() == 1)
+		return v == 1 && l.Kind != ast.LitUnbasedUnsized && !(signed && l.Value.Width() == 1)
 	}
 	return false
 }
