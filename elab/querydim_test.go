@@ -7,10 +7,22 @@ import "testing"
 func TestQueryDimensionInInstance(t *testing.T) {
 	const branch = `module m #(parameter D=1); int a[2][][4]; if(D==1) initial $display($size(a,2)); endmodule module top; `
 	const loop = `module m #(parameter N=1); int a[2][][4]; for(genvar j=0;j<N;j++) begin:g initial $display($size(a,2)); end endmodule module top; `
+	const assign = `module m #(parameter D=1, K=2); int a[2][][4]; if(D==1) begin:g initial begin int x; x=$size(a,K); end end endmodule module top; `
+	const comb = `module m #(parameter D=1, K=2); int a[2][][4]; if(D==1) begin:g int x; always_comb x=$size(a,K); end endmodule module top; `
+	const init = `module m #(parameter D=1, K=2); int a[2][][4]; if(D==1) begin:g int x=$size(a,K); end endmodule module top; `
 	for _, tc := range []struct {
 		src  string
 		want int
 	}{
+		{assign + "m #(1) u(); endmodule", 1},
+		{assign + "m #(2) u(); endmodule", 0},
+		{assign + "m #(1,3) u(); endmodule", 0},
+		{comb + "m #(1) u(); endmodule", 1},
+		{comb + "m #(2) u(); endmodule", 0},
+		{comb + "m #(1,3) u(); endmodule", 0},
+		{init + "m #(1) u(); endmodule", 1},
+		{init + "m #(2) u(); endmodule", 0},
+		{init + "m #(1,3) u(); endmodule", 0},
 		{branch + "m #(2) u(); endmodule", 0},
 		{branch + "m #(1) u(); endmodule", 1},
 		{loop + "m #(0) u(); endmodule", 0},
