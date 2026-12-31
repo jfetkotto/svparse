@@ -677,6 +677,17 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 	b.systemArguments(name, args, n.Args)
 	b.systemArity(e, name, args)
 	b.systemNameRules(e, name, args, n.Args)
+	// A query of an object can run at simulation time, but a dynamically
+	// sized type identifier is illegal even then (LRM 20.7).
+	if sizeQueries[name] && name != "$bits" && len(n.Args) > 0 {
+		if _, isType := n.Args[0].(*BTypeRef); isType {
+			// A string has one dimension but its length can vary (LRM 6.16, 20.7).
+			t := b.argType(n)
+			if Resolve(t) == String || dynamicArrayQueryType(t) {
+				b.fixedArrayQueryType(n, t)
+			}
+		}
+	}
 	if name == "$cast" && len(args) == 2 {
 		dest := args[0]
 		bad := !isLvalueExpr(dest)

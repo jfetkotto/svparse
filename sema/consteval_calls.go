@@ -53,7 +53,8 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return b.evalQuery(n, "20.6", func(t Type) (int64, bool) { w, ok := bitCount(t); return int64(w), ok })
 	case "$dimensions", "$unpacked_dimensions":
 		return b.evalQuery(n, "20.7", func(t Type) (int64, bool) {
-			dims, unpacked, ok, _ := dimensionsOf(t)
+			dims, unpacked, ok, dynamic := dimensionsOf(t)
+			ok = ok && (!dynamic || b.effect != nil)
 			if n.Name == "$unpacked_dimensions" {
 				return int64(unpacked), ok
 			}
@@ -390,9 +391,12 @@ func (b *binder) evalQuery(n *BCall, clause string, f func(Type) (int64, bool)) 
 
 // dimensionsOf lists the fixed dimensions of a type, unpacked ones first and
 // then packed ones, each outermost first (LRM 20.7). The second result is how
-// many are unpacked. An incomplete walk distinguishes a dynamic dimension
-// from the traversal limit.
+// many are unpacked. A dynamic dimension stops the walk, while dynamically
+// sized aggregate members affect only the fixed-size test.
 func dimensionsOf(t Type) (dims []Range, unpacked int, complete, dynamic bool) {
+	// The dimension list has its own limit. Check the entire type even
+	// when the requested dimension fits in that list (LRM 20.7).
+	dynamic = dynamicArrayQueryType(t)
 	for i := 0; i < 64; i++ {
 		switch u := Resolve(t).(type) {
 		case *UnpackedArray:
@@ -416,16 +420,53 @@ func dimensionsOf(t Type) (dims []Range, unpacked int, complete, dynamic bool) {
 			t = u.Base
 			continue
 		case *Struct, *Union:
-			if w, ok := Bits(u); ok && IsIntegral(u) && w > 0 {
-				dims = append(dims, Range{w - 1, 0})
+			if IsIntegral(u) {
+				if w, ok := Bits(u); ok && w > 0 {
+					dims = append(dims, Range{w - 1, 0})
+				}
 			}
 		}
-		return dims, unpacked, true, false
+		return dims, unpacked, true, dynamic
 	}
-	return dims, unpacked, false, false
+	return dims, unpacked, false, dynamic
+}
+
+// dynamicArrayQueryType looks for variable-size data without treating members
+// as dimensions of the object (LRM 6.24.3, 20.7). Walk each type once, since
+// aggregates may share types or form cycles in an incomplete declaration.
+func dynamicArrayQueryType(t Type) bool {
+	seen := make(map[Type]bool)
+	work := []Type{Resolve(t)}
+	for len(work) > 0 {
+		t = work[len(work)-1]
+		work = work[:len(work)-1]
+		if seen[t] {
+			continue
+		}
+		seen[t] = true
+		var members []Member
+		switch u := t.(type) {
+		case *DynamicArray, *Queue, *AssocArray:
+			return true
+		case *UnpackedArray:
+			work = append(work, Resolve(u.Elem))
+		case *Struct:
+			members = u.Members
+		case *Union:
+			members = u.Members
+		}
+		for _, m := range members {
+			work = append(work, Resolve(m.Type))
+		}
+	}
+	return false
 }
 
 func (b *binder) fixedArrayQueryType(n *BCall, t Type) (Const, bool) {
+	if _, isType := n.Args[0].(*BTypeRef); isType {
+		b.errorf(diag.CodeInvalidExpression, "20.7", n.src.Pos(), "%s needs a fixed-size type when given a type identifier", n.Name)
+		return Const{}, false
+	}
 	return b.notConst("20.7", n.src, "%s needs a fixed-size first argument type in a constant expression (got %s)", n.Name, t)
 }
 

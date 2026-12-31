@@ -20,10 +20,13 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/constant-array-query-fixed-type`: direct constant array
       queries diagnose a dynamic dimension in the first argument type,
       including when the selected dimension precedes it (LRM 20.7).
-- [ ] `bugfix/constant-array-query-dynamic-member`: with
-      `typedef struct { int values[]; } agg_t; agg_t aggregates[7];`,
-      constant `$size(aggregates)` accepts an argument whose element type
-      contains a dynamically sized member (LRM 20.7).
+- [x] `bugfix/constant-array-query-dynamic-member`: direct constant array
+      queries require fixed-size types even when dynamically sized data appear
+      only in aggregate members (LRM 20.7, 6.24.3).
+- [ ] `bugfix/array-query-string-member`: decide how LRM 6.16 and 20.7
+      apply to a string member of an unpacked struct in a constant array
+      query. Preserve queries of the fixed dimensions of arrays of strings
+      (`lrm/ch7/7.4.2-unpacked-arrays.sv`).
 - [ ] `bugfix/constant-array-query-dynamic-element`: with
       `logic [5:0] rows[];`, constant `$size(rows[0])` accepts a reference
       to an element of a dynamic object. LRM 20.7 requires a first argument
@@ -247,6 +250,8 @@ note under it. The history of how v2.0.1 was built is in git.
       (`T e; z = e[0];`, LRM 11.5.1), `%` of a real (LRM 11.3.1), an event trigger
       or a clock of a wrong type. `T e; e = {1, 2};` is a false error of unsized
       constants (LRM 11.4.12) where `T` is given an array (LRM 10.10).
+      A procedural `$size(T)` also misses a dynamically sized type identifier
+      when the instance gives `T` an array of structs with a queue (LRM 20.7).
 - [ ] `bugfix/foreach-over-an-int`: `foreach (a[i])` over `int a` and `foreach
       (a[i, j])` over `int a [2]` are errors here and not in slang. An `int` "is
       not a packed array" but is selected from "as if it were" (LRM 7.4.1), and
