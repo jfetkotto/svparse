@@ -17,6 +17,10 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/driver-overlap-scaling-test`: check that disjoint writes leave
+      no pairs to compare and benchmark the search at 20000 and 80000 writes.
+      A pause on a busy machine no longer fails the test.
+
 - [x] `bugfix/constant-array-query-fixed-type`: direct constant array
       queries diagnose a dynamic dimension in the first argument type,
       including when the selected dimension precedes it (LRM 20.7).
