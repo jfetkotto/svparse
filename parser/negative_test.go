@@ -1265,13 +1265,16 @@ func TestBindTargetHasOneSpelling(t *testing.T) {
 
 func TestCallTypeArgumentsAndCasts(t *testing.T) {
 	mustAccept(t,
+		"module m(input wire logic n); localparam B=$bits(n); wire logic #1 q; endmodule",
+		"module m(input logic a,\nwire logic n); localparam B=$bits(logic);\nwire logic #(1,2,3) q; endmodule",
 		"module m; localparam B = $bits(int), C = $bits(logic signed [7:0]); endmodule",
 		"module m; initial for (int i = 0; i < $bits(int); i++) ; endmodule",
 		"module m; localparam B = $shortrealtobits(shortreal'(1)), C = f(1, int'(2)); endmodule",
 	)
 	mustReport(t,
 		"module m; localparam B = $shortrealtobits( int sentinel; endmodule",
-		"module m; localparam B=$bits( wire logic s; int q; endmodule",
+		"module m; localparam B=$bits( wire logic n; int q; endmodule",
+		"module m; localparam B=$bits(\nwire logic #1 n; int q; endmodule",
 		"module m; localparam B = $bits(int sentinel); endmodule",
 		"module m; localparam B = f(1, int'()); endmodule",
 	)

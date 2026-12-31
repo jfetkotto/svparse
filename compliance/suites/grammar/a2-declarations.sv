@@ -112,3 +112,6 @@ module m #(type P =
 endmodule
 //= implicit and explicit net data types after a system function call
 module m; localparam B=$bits(logic); wire a; wire logic s; int q; endmodule
+//= net delays following an explicit data type
+module m(input wire logic n); localparam B=$bits(n); wire logic #1 q;
+wire logic #(1,2,3) r; endmodule

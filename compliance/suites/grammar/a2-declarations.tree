@@ -387,3 +387,9 @@
   (variable a <wire>)
   (variable s <logic> net=wire)
   (variable q <int>))
+//= net delays following an explicit data type
+(module m
+  (port input net=wire n <logic>)
+  (localparam B = (call $bits (type-or-expr n)))
+  (variable q <logic> net=wire delay=[1])
+  (variable r <logic> net=wire delay=[1 2 3]))
