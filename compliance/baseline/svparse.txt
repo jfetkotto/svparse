@@ -893,7 +893,7 @@ slang/systemfunc/annex-d-option-system-tasks-and-functions	false-accept missing=
 slang/systemfunc/array-locator-minmax-unique-method-errors	wrong-line missing=9,10,11,12	slang-corpus/array-method-element-types
 slang/systemfunc/array-map-method-errors-and-null-eval	wrong-line missing=6,7	slang-corpus/array-method-element-types
 slang/systemfunc/array-query-function-hierarchical-reference	false-accept missing=3,4	slang-corpus/not-bugs
-slang/systemfunc/array-query-functions-errors	wrong-line missing=21,35,47 extra=5,42	slang-corpus/system-task-argument-types, slang-corpus/query-function-arguments, slang-corpus/query-of-a-fixed-dimension-behind-dynamic-ones
+slang/systemfunc/array-query-functions-errors	wrong-line missing=21,47 extra=5,42	slang-corpus/system-task-argument-types, slang-corpus/query-function-arguments, slang-corpus/query-of-a-fixed-dimension-behind-dynamic-ones
 slang/systemfunc/array-query-functions-on-instance-arrays	wrong-line missing=10,11,35 extra=33	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/unsure
 slang/systemfunc/array-reduction-method-errors	false-accept missing=5,6	slang-corpus/array-method-element-types
 slang/systemfunc/array-sort-reverse-method-errors	false-accept missing=7,8,9	svparse-too-few-or-many-arguments-not-reported, slang-corpus/array-method-element-types

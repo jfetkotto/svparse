@@ -43,10 +43,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/type-operator-dynamic-element`: with `logic [5:0] rows[];`,
       `var type(rows[0]) v;` rejects a reference to an element of a dynamic
       object (LRM 6.23), as constant array queries do.
-- [ ] `bugfix/array-query-nested-dynamic-dimension`: a procedural query of
-      the inner dynamic dimension in `int data[3][][5]`, such as
-      `$size(data, 2)`, is accepted even though LRM 20.7.1 permits a query
-      of a variable-size dimension only at dimension 1.
+- [x] `bugfix/array-query-nested-dynamic-dimension`: reject a query of a
+      variable-size dimension after the first, even in procedural code
+      (LRM 20.7.1). Fixed dimensions on either side remain available.
 
 - [x] `bugfix/shortreal-constant-conversions`: evaluate `$shortrealtobits`
       and `$bitstoshortreal` in constant expressions (LRM 11.2.1, 20.5).

@@ -545,6 +545,9 @@ func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 	if dynamic && b.effect == nil {
 		return b.fixedArrayQueryType(n, t)
 	}
+	if dynamic && b.effect != nil && b.invalidQueryDimension(n, t, dim) {
+		return Const{}, false
+	}
 	if !ok && dim == int64(len(dims))+1 {
 		// A dynamic array or queue: its value has the size (LRM 20.7).
 		r, size, known := b.valueRange(n, len(dims))
