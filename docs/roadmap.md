@@ -23,10 +23,13 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/constant-array-query-dynamic-member`: direct constant array
       queries require fixed-size types even when dynamically sized data appear
       only in aggregate members (LRM 20.7, 6.24.3).
-- [ ] `bugfix/array-query-string-member`: decide how LRM 6.16 and 20.7
-      apply to a string member of an unpacked struct in a constant array
-      query. Preserve queries of the fixed dimensions of arrays of strings
-      (`lrm/ch7/7.4.2-unpacked-arrays.sv`).
+- [x] `bugfix/array-query-string-member`: constant `$size` counts the elements
+      of a fixed unpacked array of strings or of structs with string members,
+      whether given the array or its typedef. LRM 20.7 leaves the member case
+      implicit. The string length can change (6.16) but the number of elements
+      is fixed by the declaration (7.4.2). The dynamic byte array treatment
+      in 6.24.3 is specific to bit-stream casts. A string type identifier
+      itself is dynamically sized (20.7).
 - [ ] `bugfix/constant-array-query-dynamic-element`: with
       `logic [5:0] rows[];`, constant `$size(rows[0])` accepts a reference
       to an element of a dynamic object. LRM 20.7 requires a first argument

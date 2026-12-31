@@ -32,3 +32,23 @@ func TestArrayQueryDeepAggregate(t *testing.T) {
 		t.Fatal("lost the queue under 64 fixed dimensions")
 	}
 }
+
+// The length of a string member can change without changing the bounds of
+// its enclosing unpacked array (LRM 6.16, 7.4.2, 20.7).
+func TestArrayQueryStringMember(t *testing.T) {
+	m, c := model(t, `module top;
+  typedef struct { string name; } rec;
+  typedef rec arr[2];
+  arr vals;
+  string names[2][3];
+endmodule`)
+	s := defScope(t, m, c, "top")
+	for expr, want := range map[string]int64{
+		"$size(vals)": 2, "$size(arr)": 2,
+		"$size(names, 1)": 2, "$size(names, 2)": 3,
+	} {
+		if v, ok := mustEval(t, m, s, expr).Int64(); !ok || v != want {
+			t.Errorf("%s = %d, known=%t, want %d", expr, v, ok, want)
+		}
+	}
+}
