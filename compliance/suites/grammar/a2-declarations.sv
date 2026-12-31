@@ -115,3 +115,5 @@ module m; localparam B=$bits(logic); wire a; wire logic s; int q; endmodule
 //= net delays following an explicit data type
 module m(input wire logic n); localparam B=$bits(n); wire logic #1 q;
 wire logic #(1,2,3) r; endmodule
+//= a drive strength separates the net type from reg (LRM 6.7.1)
+module m; wire (strong1,strong0) reg n = 1; endmodule

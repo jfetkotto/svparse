@@ -641,7 +641,8 @@ slang/memberparsing/interconnect-strength-and-expansion-hint-errors	wrong-line e
 slang/memberparsing/misplaced-wire-keyword-in-data-type	false-accept missing=2	slang-corpus/subroutine-port-net-type
 slang/memberparsing/missing-semicolon-error-recovery	wrong-line missing=3 extra=4	slang-corpus/not-bugs, svparse-const-ref-in-body-declaration-rejected
 slang/memberparsing/net-alias-with-a-single-net	false-reject extra=3	slang-corpus/not-bugs
-slang/memberparsing/net-decl-errors	wrong-line missing=3,4	slang-corpus/net-type-and-data-type-rules
+slang/memberparsing/net-decl-errors	wrong-line missing=4	slang requires an initializer for a net with drive strength
+slang/memberparsing/net-type-followed-by-reg-in-port-declarations	false-reject extra=2,6	LRM 6.7.1 explicitly forbids inout wire reg p in port declarations
 slang/memberparsing/override-specifiers-on-class-constructor	false-accept missing=3	slang-corpus/final-specifier-rules
 slang/memberparsing/parameters-with-implicit-types-must-use-keyword	false-accept missing=2,8,14	slang-corpus/implicit-type-in-parameter-port-list
 slang/memberparsing/parser-list-error-recovery	wrong-line missing=12,18 extra=13,17	slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
