@@ -42,16 +42,17 @@ var operandWanted = map[string]bool{
 
 // startsItem recognizes a new item at the start of a line. Inside
 // parentheses a built-in type after "(" or "," can also start an item
-// on the same line. The caller checks for a ';' before the next comma
-// or ')' to distinguish a declaration from a type argument (LRM A.8.2)
-// or a cast (6.24.1).
+// on the same line. Even if the caller finds a ';' before the next
+// comma or ')', keep a complete type argument (LRM A.8.2, 20.6.2)
+// in the call when only its closing ')' is missing.
 func startsItem(toks []preprocessor.Token, i int, inParen bool) bool {
 	t, prev := toks[i], toks[i-1]
 	if t.Kind != token.KindKeyword {
 		return false
 	}
+	atArg := inParen && (prev.Kind == token.KindLParen || prev.Kind == token.KindComma)
 	if onSameLine(prev, t) {
-		if !inParen || (prev.Kind != token.KindLParen && prev.Kind != token.KindComma) {
+		if !atArg {
 			return false
 		}
 	} else {
@@ -60,7 +61,7 @@ func startsItem(toks []preprocessor.Token, i int, inParen bool) bool {
 			return true
 		}
 	}
-	if !dataTypeKeywords[t.Text] || i+1 >= len(toks) {
+	if !dataTypeKeywords[t.Text] || i+1 >= len(toks) || atArg && endsType(toks, i) {
 		return false
 	}
 	// A name or a dimension: "int'(x)" and "type(x)" are expressions.

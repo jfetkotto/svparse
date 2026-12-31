@@ -328,3 +328,30 @@ func TestUnclosedCallBeforeDeclaration(t *testing.T) {
 		}
 	}
 }
+
+func TestUnclosedCallKeepsTypeArgument(t *testing.T) {
+	for _, typ := range []string{"logic [7:0]", "int unsigned"} {
+		src := "module m; localparam B = $bits(" + typ + ";\nint keep; endmodule"
+		f, errs := parseSrc(t, src)
+		if len(errs) != 1 || !strings.Contains(errs[0].Message, "unclosed") {
+			t.Errorf("%s: expected one unclosed call, got %v", typ, errs)
+			continue
+		}
+		m := f.Decls[0].(*ast.Container)
+		if m.EndLine != 1 || m.EndCharacter != len("int keep; ") || len(m.Body) != 2 {
+			t.Fatalf("%s: lost the module boundary or a declaration: %+v", typ, m)
+		}
+		if v, ok := m.Body[1].(*ast.Variable); !ok || v.Name != "keep" {
+			t.Errorf("%s: lost keep, got %+v", typ, m.Body[1])
+		}
+		call := m.Body[0].(*ast.Parameter).DefaultExpr.(*ast.Call)
+		if len(call.Args) != 1 {
+			t.Fatalf("%s: got %d arguments", typ, len(call.Args))
+		}
+		arg := call.Args[0].(*ast.TypeExpr).Type
+		if typ == "logic [7:0]" && (arg.Name != "logic" || len(arg.PackedDims) != 1) ||
+			typ == "int unsigned" && (arg.Name != "int" || !arg.Unsigned) {
+			t.Errorf("%s: got %+v", typ, arg)
+		}
+	}
+}
