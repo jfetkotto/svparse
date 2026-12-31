@@ -463,8 +463,8 @@ func (b *binder) resolveNamed(t *ast.Type, name ast.Node) Type {
 			return c // the std package's classes, by name or as std::name (LRM 9.7, 15.3, 15.4)
 		}
 	}
-	if sym == nil && t.PackageQualifier != "" && (strings.Contains(t.PackageQualifier, "::") || inClassMethod(b.scope)) {
-		// "T::a::b", or "T::t" in a method: what T stands for is not known
+	if sym == nil && strings.Contains(t.PackageQualifier, "::") {
+		// "T::a::b" under a type parameter: what T stands for is not known
 		// until it is overridden.
 		if first := b.scope.Lookup(splitQual(t.PackageQualifier)[0]).Symbol; first != nil && first.Kind == SymTypeParam {
 			return Invalid
@@ -587,6 +587,10 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	b.withScope(sym.Scope, func() {
 		switch u := td.Underlying.(type) {
 		case *ast.TypeAlias:
+			if dependentAlias(sym.Scope, &u.Type) {
+				target = Invalid
+				break
+			}
 			target = b.resolveType(&u.Type)
 		case *ast.Enum:
 			var open *Alias

@@ -646,13 +646,25 @@ func (c *nameChecker) typedef(s *Scope, t *ast.Typedef) {
 	c.forwardKind(s, t)
 	switch u := t.Underlying.(type) {
 	case *ast.TypeAlias:
-		c.typeName(s, &u.Type)
+		if !dependentAlias(s, &u.Type) {
+			c.typeName(s, &u.Type)
+		}
 	case nil:
 		if t.ForwardKind == "" && s.Lookup(t.Name).Symbol == nil {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Pos(),
 				Message: "forward typedef " + t.Name + " is never defined"})
 		}
 	}
+}
+
+// A typedef may select a type through a type parameter (LRM 8.23).
+// Its member can remain unknown until specialization (LRM 8.25).
+func dependentAlias(s *Scope, t *ast.Type) bool {
+	if s == nil || t.PackageQualifier == "" {
+		return false
+	}
+	sym := s.Lookup(t.PackageQualifier).Symbol
+	return sym != nil && sym.Kind == SymTypeParam
 }
 
 // edgeTerm binds one entry of an event expression and refuses an edge of a

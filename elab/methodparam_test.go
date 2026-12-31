@@ -75,10 +75,11 @@ class driver #(type T=pkt);
   localparam int CL=T::WIDTH;
   function int bytes();
     localparam int N=T::WIDTH/8;
-    localparam T::t A=42;
+    typedef T::t alias_t;
+    localparam alias_t A=42;
     localparam int M=CL;
     localparam int D=T::width();
-    return N+A+M+D;
+    return N+M+D;
   endfunction
 endclass
 class driver2 #(type T=pkt) extends T;
@@ -135,7 +136,8 @@ func TestMethodParameterWithUnknownBase(t *testing.T) {
 endclass
 class C #(type T=pkt) extends T;
   function int f();
-    localparam T::t N=$random();
+    typedef T::t alias_t;
+    localparam alias_t N=$random();
     localparam int M=WIDTH+$random();
     return 1;
   endfunction
@@ -144,5 +146,22 @@ module top; C#(pkt) c; endmodule`
 	_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
 	if len(ds) != 2 || ds[0].Code != diag.CodeNotConstant || ds[1].Code != diag.CodeNotConstant {
 		t.Fatalf("want both nonconstant calls, got %v", ds)
+	}
+}
+
+// LRM 8.23 permits a typedef through T, but not a direct use of T::t
+// as a local parameter's declaration type.
+func TestMethodParameterDirectTypeSelection(t *testing.T) {
+	const src = `class pkt; typedef int t; endclass
+class C #(type T=pkt);
+  function int f();
+    localparam T::t N=1;
+    return N;
+  endfunction
+endclass
+module top; C#(pkt) c; endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if len(ds) != 1 || ds[0].Code != diag.CodeUndeclared || ds[0].Range.Line != 3 {
+		t.Fatalf("want one invalid type selection, got %v", ds)
 	}
 }
