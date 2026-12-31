@@ -49,8 +49,9 @@ func startsItem(toks []preprocessor.Token, i int, inCall bool) bool {
 	if t.Kind != token.KindKeyword {
 		return false
 	}
+	atArgument := inCall && (prev.Kind == token.KindLParen || prev.Kind == token.KindComma)
 	if onSameLine(prev, t) {
-		if !inCall || (prev.Kind != token.KindLParen && prev.Kind != token.KindComma) || endsType(toks, i) {
+		if !atArgument || endsType(toks, i) {
 			return false
 		}
 	} else {
@@ -62,8 +63,18 @@ func startsItem(toks []preprocessor.Token, i int, inCall bool) bool {
 	if !dataTypeKeywords[t.Text] || i+1 >= len(toks) {
 		return false
 	}
-	// A name or a dimension: "int'(x)" and "type(x)" are expressions.
 	next := toks[i+1]
+	// At a call boundary a net can have an explicit data type and a
+	// delay before its name (LRM A.2.1.3, A.2.2.3), even across lines.
+	if atArgument && netTypeKeywords[t.Text] {
+		if dataTypeKeywords[next.Text] && !netTypeKeywords[next.Text] && !nonTypeNameQualifiers[next.Text] && i+2 < len(toks) {
+			next = toks[i+2]
+		}
+		if next.Kind == token.KindHash {
+			return true
+		}
+	}
+	// A name or a dimension: "int'(x)" and "type(x)" are expressions.
 	return next.Kind == token.KindIdent || next.Kind == token.KindLBrack || next.Text == "signed" || next.Text == "unsigned"
 }
 
