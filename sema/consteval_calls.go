@@ -394,7 +394,7 @@ func (b *binder) evalQuery(n *BCall, clause string, f func(Type) (int64, bool)) 
 	return intConst(svint.FromInt64(32, v)), true
 }
 
-// referencesDynamicElement checks the operand of a constant array query
+// referencesDynamicElement checks the operand of type() or a constant array query
 // without evaluating it (LRM 20.7, 6.23). A selection can have a fixed-size
 // result even when it selects an array element or character of variable-size
 // storage (LRM 6.16, 7.4), or an instance property (LRM 8.9, 8.19).

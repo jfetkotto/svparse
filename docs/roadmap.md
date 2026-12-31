@@ -36,9 +36,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/class-method-localparam-not-constant`: check local parameter
       initializers in methods with the class specialization's parameters,
       including unused declarations and nested blocks (LRM 6.20.4, 8.25).
-- [ ] `bugfix/type-operator-dynamic-element`: with `logic [5:0] rows[];`,
-      `var type(rows[0]) v;` accepts an element of a dynamic object (LRM
-      6.23). Reuse the check in `referencesDynamicElement` for the operand.
+- [x] `bugfix/type-operator-dynamic-element`: with `logic [5:0] rows[];`,
+      `var type(rows[0]) v;` rejects a reference to an element of a dynamic
+      object (LRM 6.23), as constant array queries do.
 - [ ] `bugfix/array-query-nested-dynamic-dimension`: a procedural query of
       the inner dynamic dimension in `int data[3][][5]`, such as
       `$size(data, 2)`, is accepted even though LRM 20.7.1 permits a query
