@@ -396,7 +396,8 @@ func (b *binder) evalQuery(n *BCall, clause string, f func(Type) (int64, bool)) 
 
 // referencesDynamicElement checks the operand of a constant array query
 // without evaluating it (LRM 20.7, 6.23). A selection can have a fixed-size
-// result even though the object it indexes has a variable length (LRM 6.16, 7.4).
+// result even when it selects an array element or character of variable-size
+// storage (LRM 6.16, 7.4), or an instance property (LRM 8.9, 8.19).
 func referencesDynamicElement(e BoundExpr) bool {
 	found := false
 	WalkBound(e, func(x BoundExpr) bool {
@@ -409,6 +410,12 @@ func referencesDynamicElement(e BoundExpr) bool {
 			base = n.X
 		case *BPartSelect:
 			base = n.X
+		case *BMember:
+			found = n.Sym != nil && isProperty(n.Sym) && !isStaticProperty(n.Sym)
+		case *BCall:
+			// WalkBound visits the receiver and arguments. The with
+			// expression also belongs to the operand (LRM 7.12).
+			found = n.With != nil && referencesDynamicElement(n.With)
 		}
 		if base != nil {
 			t := Resolve(base.Type())

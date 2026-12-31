@@ -1,6 +1,12 @@
 // lrm: 20.7 6.23
 // expect: pass
 module m;
+  class C;
+    static logic [3:0] shared;
+  endclass
+  C obj;
+  if ($size(obj.shared) !== 4) $error("a static property is shared");
+
   logic [5:0] rows[4];
   int i;
   localparam int N = $size(rows[i]);

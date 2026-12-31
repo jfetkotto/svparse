@@ -11,6 +11,8 @@ lrm/ch18/18.5.1-enum-in-a-constraint-outside-its-class.sv	false-accept	slang len
 lrm/ch18/18.5.7-foreach-too-many-variables.sv	false-accept	slang lenient: loop variables shall not exceed the array's dimensions (18.5.7.1)
 lrm/ch19/19.5-bins-count-not-constant.sv	false-accept	slang lenient: a covergroup_expression takes only constants or covergroup arguments (19.5), not a module port
 lrm/ch20/20.6.2-bits-of-direct-child.sv	false-reject	slang forbids hierarchical names in $bits, but 20.6.2 allows elaboration-time use on fixed-size types and determines the size without evaluating the expression; the prohibition in 6.23 is for type()
+lrm/ch20/20.7-constant-size-instance-property.sv	false-accept	20.7 requires a legal type operand, and 6.23 excludes references to the elements of dynamic objects such as a class instance (8.19)
+lrm/ch20/20.7-constant-size-with-dynamic-element.sv	false-accept	20.7 requires a legal type operand, and 6.23 excludes a reference to a dynamic array element even in an array reduction's with expression (7.12)
 lrm/ch20/20.7-constant-dimensions-dynamic-index.sv	false-accept	20.7 requires a legal type operand, and 6.23 excludes references to queue elements even within a fixed array's index
 lrm/ch20/20.7-constant-size-dynamic-element.sv	false-accept	slang accepts the fixed-width result, but 20.7 requires a legal type operand and 6.23 excludes references to elements of dynamic arrays
 lrm/ch20/20.7-constant-dimensions-nested-dynamic-member.sv	false-accept	20.7 requires a fixed-size argument type for constant queries, and 6.24.3 identifies a queue nested in an aggregate as dynamically sized data

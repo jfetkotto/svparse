@@ -9,5 +9,7 @@ module m;
   typedef Box #(8) b8_t;
   b8_t c;
   initial c = new;
-  if ($size(c.data) != 8) $error("specialization size");
+  // $bits of a fixed-size property uses only its type (20.6.2).
+  // Constant $size would refer to a dynamic object's element (20.7, 6.23).
+  if ($bits(c.data) != 8 * 32) $error("specialization size");
 endmodule
