@@ -21,6 +21,19 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 		return nil
 	}
 	switch n := d.(type) {
+	case *ast.Parameter:
+		// A method localparam needs a constant initializer (LRM 6.20.4)
+		// even when nothing reads it. Check it with the class specialization
+		// that determines the types and values in the body (LRM 8.25).
+		if n.DefaultExpr == nil || !inClassMethod(s) {
+			return nil
+		}
+		if sym, ok := s.Own(n.Name); ok && sym.Decl == n && sym.Kind == SymParameter {
+			b := in.binder(s)
+			defer b.evaluation()()
+			b.paramValue(sym)
+			return b.diags()
+		}
 	case *ast.Variable:
 		return in.checkNetData(s, n)
 	case *ast.Port:
@@ -29,6 +42,14 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 		return in.checkEnumBase(s, n)
 	}
 	return nil
+}
+
+// A declaration in a method can be inside statement blocks (LRM 8.6, 9.3).
+func inClassMethod(s *Scope) bool {
+	for s != nil && s.Kind == ScopeBlock {
+		s = s.Parent
+	}
+	return s != nil && s.Kind == ScopeSubroutine && s.Parent != nil && s.Parent.Kind == ScopeClass
 }
 
 // CheckSizes reports a variable, net, port, parameter or typedef whose type is

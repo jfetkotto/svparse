@@ -33,10 +33,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/constant-array-query-dynamic-element`: direct constant array
       queries reject an element of a dynamic object anywhere in the first
       argument, even if its result has a fixed width (LRM 20.7, 6.23).
-- [ ] `bugfix/class-method-localparam-not-constant`: with
-      `class C; function int f(); localparam int N = $random(); return N;`
-      `endfunction endclass`, calling `obj.f()` misses the nonconstant initializer
-      (LRM 6.20.4). This also hides illegal constant queries of `this.prop`.
+- [x] `bugfix/class-method-localparam-not-constant`: check local parameter
+      initializers in methods with the class specialization's parameters,
+      including unused declarations and nested blocks (LRM 6.20.4, 8.25).
 - [ ] `bugfix/type-operator-dynamic-element`: with `logic [5:0] rows[];`,
       `var type(rows[0]) v;` accepts an element of a dynamic object (LRM
       6.23). Reuse the check in `referencesDynamicElement` for the operand.

@@ -499,6 +499,9 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			}
 			return false
 		case *ast.Parameter:
+			for _, d := range c.inst.CheckDeclaration(s, x) {
+				c.report(d)
+			}
 			c.sized = append(c.sized, sizedDecl{s, x})
 			// A default converts to the parameter's declared type (LRM 6.20.2).
 			if x.DefaultExpr != nil && x.Name != "" && !x.IsSpecparam && x.Type.Name != "type" && x.Type.Name != "" {
