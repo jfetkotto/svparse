@@ -1287,7 +1287,13 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 			return b.compareTypes(n, xt, yt)
 		}
 	}
-	x, ok := b.evalWide(n.X)
+	mode := wideShort
+	if IsReal(n.typ) {
+		// Floating conversion can use the full value even when the
+		// integral operand is held as text (LRM 6.12.1).
+		mode = wideAny
+	}
+	x, ok := b.evalAs(n.X, mode)
 	if !ok {
 		if n.Op != "&&" && n.Op != "||" && n.Op != "->" {
 			b.alsoEval(n.Y) // not one the left might have kept from running
@@ -1306,7 +1312,7 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 			return intConst(svint.FromBit(svint.Bit1)), true
 		}
 	}
-	y, ok := b.evalWide(n.Y)
+	y, ok := b.evalAs(n.Y, mode)
 	if ok {
 		if c, isHandle := handleCompare(n.Op, x, y); isHandle {
 			return c, true
@@ -1321,7 +1327,7 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 	if overWide(n.typ) {
 		return b.wideBinary(n, x, y)
 	}
-	if y.wide != 0 && shiftOps[n.Op] {
+	if y.wide != 0 && shiftOps[n.Op] && !IsReal(n.typ) {
 		if topBit(y.Int) != svint.Bit0 && (n.Op != "**" || !y.Int.Signed()) {
 			return b.noIntegral(n.src)
 		}
@@ -1381,7 +1387,9 @@ func (b *binder) binaryOp(n *BBinary, t Type, x, y *Const) (Const, bool) {
 }
 
 func (b *binder) evalRealArith(n *BBinary, x, y Const) (Const, bool) {
-	a, c := b.conv(x, typeReal).Real, b.conv(y, typeReal).Real
+	// Convert each operand just before use (LRM 11.8.2). For shortreal,
+	// evalIn rounds the result again before a wider context can use it.
+	a, c := b.conv(x, n.typ).Real, b.conv(y, n.typ).Real
 	switch n.Op {
 	case "+":
 		return realConst(a + c), true
