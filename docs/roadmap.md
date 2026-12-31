@@ -30,10 +30,12 @@ note under it. The history of how v2.0.1 was built is in git.
       is fixed by the declaration (7.4.2). The dynamic byte array treatment
       in 6.24.3 is specific to bit-stream casts. A string type identifier
       itself is dynamically sized (20.7).
-- [ ] `bugfix/constant-array-query-dynamic-element`: with
-      `logic [5:0] rows[];`, constant `$size(rows[0])` accepts a reference
-      to an element of a dynamic object. LRM 20.7 requires a first argument
-      for which the type operator is legal, and LRM 6.23 excludes that reference.
+- [x] `bugfix/constant-array-query-dynamic-element`: direct constant array
+      queries reject an element of a dynamic object anywhere in the first
+      argument, even if its result has a fixed width (LRM 20.7, 6.23).
+- [ ] `bugfix/type-operator-dynamic-element`: with `logic [5:0] rows[];`,
+      `var type(rows[0]) v;` accepts an element of a dynamic object (LRM
+      6.23). Reuse the check in `referencesDynamicElement` for the operand.
 - [ ] `bugfix/array-query-nested-dynamic-dimension`: a procedural query of
       the inner dynamic dimension in `int data[3][][5]`, such as
       `$size(data, 2)`, is accepted even though LRM 20.7.1 permits a query

@@ -1,6 +1,10 @@
 package sema
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/diag"
+)
 
 func TestDimensionsOfDynamicAggregateMember(t *testing.T) {
 	fixed := &Struct{Members: []Member{{Name: "n", Type: typeInt}}}
@@ -46,6 +50,37 @@ endmodule`)
 	for expr, want := range map[string]int64{
 		"$size(vals)": 2, "$size(arr)": 2,
 		"$size(names, 1)": 2, "$size(names, 2)": 3,
+	} {
+		if v, ok := mustEval(t, m, s, expr).Int64(); !ok || v != want {
+			t.Errorf("%s = %d, known=%t, want %d", expr, v, ok, want)
+		}
+	}
+}
+
+// A constant query inspects its entire first argument without reading the
+// selected value or running the index expression (LRM 20.7, 6.23).
+func TestArrayQueryDynamicElement(t *testing.T) {
+	m, c := model(t, `module top;
+  logic [5:0] rows[], q[$], by_key[int], fixed_rows[2], grid[2][];
+  typedef struct { logic [5:0] data; } record_t;
+  record_t records[];
+  int i;
+  string text;
+endmodule`)
+	s := defScope(t, m, c, "top")
+	for _, expr := range []string{
+		"$size(rows[0])", "$left(rows[i][4:2])", "$right(by_key[1])",
+		"$high(q[0])", "$low(records[0].data)", "$increment(grid[0][0])",
+		"$dimensions(rows[0] + 6'd1)", "$unpacked_dimensions(fixed_rows[rows[0]])",
+		"$size(text[i])",
+	} {
+		if _, ds := evalStr(t, m, s, expr, nil); len(ds) != 1 || ds[0].Code != diag.CodeNotConstant || ds[0].Clause != "20.7" {
+			t.Errorf("%s: want one nonconstant query diagnostic under 20.7, got %v", expr, ds)
+		}
+	}
+	for expr, want := range map[string]int64{
+		"$size(fixed_rows[i])": 6, "$dimensions(fixed_rows[i])": 1,
+		"$bits(rows[0])": 6,
 	} {
 		if v, ok := mustEval(t, m, s, expr).Int64(); !ok || v != want {
 			t.Errorf("%s = %d, known=%t, want %d", expr, v, ok, want)
