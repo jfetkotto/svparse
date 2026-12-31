@@ -110,3 +110,5 @@ module m #(type P =
     int signed, W =
     byte;
 endmodule
+//= implicit and explicit net data types after a system function call
+module m; localparam B=$bits(logic); wire a; wire logic s; int q; endmodule

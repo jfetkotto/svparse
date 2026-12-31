@@ -381,3 +381,9 @@
   (parameter U <type> = <bit>)
   (parameter V <type> = <int signed>)
   (parameter W <type> = <byte>))
+//= implicit and explicit net data types after a system function call
+(module m
+  (localparam B = (call $bits <logic>))
+  (variable a <wire>)
+  (variable s <logic> net=wire)
+  (variable q <int>))

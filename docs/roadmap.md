@@ -52,6 +52,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/unclosed-call-before-declaration`: in
       `module m; localparam B = $shortrealtobits( int sentinel; endmodule`
       recovery keeps `sentinel` and the end of the module (LRM A.8.2).
+- [x] `bugfix/typed-net-call-recovery`: after `localparam B=$bits(`,
+      keep a same-line `wire logic s;` and the items that follow it
+      (LRM A.2.1.3, A.8.2).
 - [ ] `bugfix/unclosed-call-before-multiple-declarators`: in
       `module m; localparam B = $shortrealtobits( int a, b; endmodule`
       the comma stops the search for a semicolon, so recovery loses both

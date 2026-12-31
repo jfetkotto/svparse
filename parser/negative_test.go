@@ -1271,6 +1271,7 @@ func TestCallTypeArgumentsAndCasts(t *testing.T) {
 	)
 	mustReport(t,
 		"module m; localparam B = $shortrealtobits( int sentinel; endmodule",
+		"module m; localparam B=$bits( wire logic s; int q; endmodule",
 		"module m; localparam B = $bits(int sentinel); endmodule",
 		"module m; localparam B = f(1, int'()); endmodule",
 	)

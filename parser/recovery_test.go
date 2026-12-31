@@ -397,3 +397,28 @@ func TestUnclosedHeadersKeepFormalAndPort(t *testing.T) {
 		t.Errorf("lost port or diagnostic: %s, %v", ast.Dump(f), errs)
 	}
 }
+
+func TestUnclosedCallBeforeNet(t *testing.T) {
+	for _, tc := range []struct{ decl, net, typ string }{
+		{"wire s", "", "wire"},
+		{"wire logic s", "wire", "logic"},
+		{"tri logic signed [3:0] s", "tri", "logic"},
+	} {
+		src := "module m; localparam B=$bits( " + tc.decl + "; int q; endmodule"
+		f, errs := parseSrc(t, src)
+		if len(errs) != 1 || errs[0].Message != `unclosed "("` || len(f.Decls) != 1 {
+			t.Fatalf("%s: got %d declarations and %v", src, len(f.Decls), errs)
+		}
+		m := f.Decls[0].(*ast.Container)
+		if len(m.Body) != 3 || m.EndCharacter != strings.Index(src, "endmodule") {
+			t.Errorf("%s: lost module items or boundary: %s, %v", src, ast.Dump(f), errs)
+			continue
+		}
+		if s, ok := m.Body[1].(*ast.Variable); !ok || s.Name != "s" || s.NetType != tc.net || s.Type.Name != tc.typ {
+			t.Errorf("%s: got net %+v", src, m.Body[1])
+		}
+		if q, ok := m.Body[2].(*ast.Variable); !ok || q.Name != "q" || q.Type.Name != "int" {
+			t.Errorf("%s: got variable %+v", src, m.Body[2])
+		}
+	}
+}

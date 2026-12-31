@@ -53,6 +53,13 @@ func startsItem(toks []preprocessor.Token, i int, inCall bool) bool {
 		if !inCall || (prev.Kind != token.KindLParen && prev.Kind != token.KindComma) || endsType(toks, i) {
 			return false
 		}
+		// A net type can precede an explicit data type (LRM A.2.1.3).
+		// Check for a name or dimension after both in "wire logic s".
+		if netTypeKeywords[t.Text] && i+2 < len(toks) {
+			if typ := toks[i+1].Text; dataTypeKeywords[typ] && !netTypeKeywords[typ] && !nonTypeNameQualifiers[typ] {
+				i++
+			}
+		}
 	} else {
 		switch t.Text {
 		case "assign", "initial", "always", "always_comb", "always_ff", "always_latch", "typedef", "class":
