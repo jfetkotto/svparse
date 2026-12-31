@@ -229,3 +229,25 @@ func TestNoHierarchyInTypeOperator(t *testing.T) {
 		}
 	}
 }
+
+// Type operands may use a runtime index on a fixed array (LRM 6.23).
+func TestTypeOperatorDynamicElement(t *testing.T) {
+	for expr, want := range map[string]int{
+		"rows[0]": 1, "rows[i][3:0] + 1": 1, "fixed[rows[0]]": 1,
+		"q[0]": 1, "assoc[i]": 1, "fixed[i]": 0, "fixed[i][2]": 0,
+	} {
+		m, _ := model(t, "module m; int i; logic [5:0] rows[], fixed[2], q[$], assoc[int]; var type("+expr+") v; endmodule")
+		ds := m.CheckNames()
+		if len(ds) != want || len(ds) > 0 && (ds[0].Code != diag.CodeInvalidExpression || ds[0].Clause != "6.23") {
+			t.Errorf("type(%s): want %d dynamic element errors, got %v", expr, want, ds)
+		}
+	}
+}
+
+// A static member belongs to the class and needs no object (LRM 8.9, 8.19, 6.23).
+func TestTypeOperatorProperty(t *testing.T) {
+	m, _ := model(t, "class C; int field; static int shared; endclass module m; C obj; var type(obj.field) a; var type(obj.shared) b; endmodule")
+	if ds := m.CheckNames(); len(ds) != 1 || ds[0].Code != diag.CodeInvalidExpression || ds[0].Clause != "6.23" {
+		t.Errorf("want one dynamic object diagnostic, got %v", ds)
+	}
+}

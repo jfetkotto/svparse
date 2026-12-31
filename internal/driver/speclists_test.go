@@ -154,7 +154,7 @@ interface bus #(parameter int BW = 4) (); logic [BW-1:0] d; endinterface
 class T1 #(type T = int); T v; localparam int B = $bits(T); endclass
 class T2 #(type T = int); T v; endclass
 class S #(string s = "a"); localparam int V = s.len(); endclass
-class H; int m; endclass
+class H; static int m; endclass
 `
 	const module = `module m import pk::*; #(parameter int N = 3, parameter type Q = byte) (bus b);
   localparam int L = N + 1; localparam s_t K = '{a: 1, b: 2}; localparam int A [2] = '{1, 2}; localparam string str = "ab";

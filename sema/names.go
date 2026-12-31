@@ -934,7 +934,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		return w
 	case *ast.TypeRef:
-		w.c.noHierarchyInType(w.scope, n)
+		w.c.checkTypeOperand(w.scope, n)
 	case *ast.ExprStmt:
 		w.c.valueAsStatement(w.scope, n)
 	case *ast.Assign:
@@ -1813,11 +1813,15 @@ func within(s *Scope, sym *Symbol, fn *ast.Function) bool {
 	return false
 }
 
-// noHierarchyInType reports a hierarchical name inside type(...), whose operand
-// is not evaluated and may name nothing outside the scope (LRM 6.23).
-func (c *nameChecker) noHierarchyInType(s *Scope, t *ast.TypeRef) {
+// checkTypeOperand checks the references in type(...) without evaluating
+// the operand or reading the selected element (LRM 6.23).
+func (c *nameChecker) checkTypeOperand(s *Scope, t *ast.TypeRef) {
 	if s == nil || c.suppress > 0 || t.X == nil {
 		return
+	}
+	if e, _ := c.m.Query(s, t.X); referencesDynamicElement(e) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "6.23", Severity: diag.Error, Range: t.X.Pos(),
+			Message: "a type() operand cannot refer to an element of a dynamic object"})
 	}
 	ast.Inspect(t.X, func(x ast.Node) bool {
 		ms, ok := x.(*ast.MemberSelect)
