@@ -600,7 +600,13 @@ func varyingCaseFunction(fn *Symbol) bool {
 				if callee := calledByName(f.Child, x); callee != nil {
 					work = append(work, callee)
 				}
-			case *ast.TypeRef, *ast.TypeExpr, *ast.ScopedName, *ast.PatternItem:
+			case *ast.ScopedName:
+				s := scopedSymbol(f.Child, x)
+				if s != nil && s.Scope != nil && s.Scope.Kind == ScopePackage {
+					varying = varying || neverConstant(s)
+				}
+				return false
+			case *ast.TypeRef, *ast.TypeExpr, *ast.PatternItem:
 				return false
 			}
 			return !varying

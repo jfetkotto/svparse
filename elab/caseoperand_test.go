@@ -635,11 +635,24 @@ func TestCaseCallsAfterMatch(t *testing.T) {
 		{"r", "$time", "state_var", "[11.2.1 13.4.3]"},
 		{"r", "1.0", "g()", "[13.4.3]"},
 		{"r", "1.0", "wrapper()", "[13.4.3]"},
+		{"r", "1.0", "package_read()", "[13.4.3]"},
+		{"r", "1.0", "package_call()", "[13.4.3]"},
+		{"r", "1.0", "p::read_z()", "[13.4.3]"},
+		{"r", "1.0", "package_param(), p::read_p()", "[]"},
 		{"r", "1.0", `$fopen("file")`, "[13.4.3]"},
 		{"r", "1.0", "legal(1), recurse(1)", "[]"},
 	} {
-		src := `module top;
+		src := `package p;
+  int z;
+  localparam int P = 4;
+  function automatic int read_z(); return z; endfunction
+  function automatic int read_p(); return P; endfunction
+endpackage
+module top;
   int state_var;
+  function automatic int package_read(); return p::z; endfunction
+  function automatic int package_call(); return p::read_z(); endfunction
+  function automatic int package_param(); return p::P; endfunction
   localparam int P = 2;
   function automatic int g(); return state_var; endfunction
   function automatic int wrapper(); return g(); endfunction
