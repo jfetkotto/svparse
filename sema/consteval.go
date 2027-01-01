@@ -1121,6 +1121,11 @@ func (b *binder) conv(c Const, t Type) Const {
 				return realConst(shortrealFromBits(shortrealBits(c)))
 			}
 		}
+		// Clear only X and Z bits before interpreting the signed value or
+		// testing the repeated high bit of a wide integer (LRM 6.12.1).
+		if c.Kind == ConstInt && c.Int.Valid() && !c.Int.IsKnown() {
+			c.Int = twoState(c.Int)
+		}
 		if c.wide != 0 {
 			return realConst(wideReal(c))
 		}

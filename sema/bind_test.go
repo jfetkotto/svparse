@@ -184,8 +184,10 @@ function automatic shortreal ret();
 endfunction
 `)
 	for expr, want := range map[string]float64{
-		"P": 16777216.0,
-		"Q": 0x1.000002p60,
+		"P":                                    16777216.0,
+		"Q":                                    0x1.000002p60,
+		"real'(0 ? {150000{8'h41}} : 4'b10x1)": 9,
+		"shortreal'(0 ? {150000{8'h41}} : 4'b10z1)":              9,
 		"shortreal'(0 ? {150000{8'h41}} : 64'h1000001000000001)": 0x1.000002p60,
 		"shortreal'({150000{8'h41}})":                            math.Inf(1),
 		"shortreal'({{149999{8'h00}}, 64'h1000001000000001})":    0x1.000002p60,
@@ -288,6 +290,12 @@ endfunction
 		}
 	}
 	for expr, want := range map[string]float64{
+		"1'bx ? 4'b10x1 : 9.0":                     9,
+		"1'bz ? -7.0 : 4'sb10z1":                   -7,
+		"1'bx ? 4'b10x1 : 1.0":                     0,
+		"1'bz ? shortreal'(9) : 4'b10z1":           9,
+		"1 ? 4'b10x1 : 1.0":                        9,
+		"0 ? 1.0 : 4'sb10z1":                       -7,
 		"1'bx ? 1.0 : 2.0":                         0,
 		"1'bz ? 2 : 1.0":                           0,
 		"1'bx ? 1.5 : 1.5":                         1.5,
