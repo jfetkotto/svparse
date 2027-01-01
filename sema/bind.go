@@ -1762,6 +1762,13 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		return n
 	case shiftOps[e.Op]:
 		if IsNumeric(xt) && IsNumeric(yt) {
+			// A four-state count can make every bit unknown even for a
+			// two-state left operand (LRM 11.4.10). Only the left operand
+			// supplies width and sign and receives the context (LRM 11.8.2).
+			if e.Op != "**" && IsIntegral(xt) && IsFourState(yt) && !IsFourState(xt) {
+				xt = intT(widthOf(xt), IsSigned(xt), true)
+				propagate(x, xt)
+			}
 			n.typ = xt
 			n.OperandType = xt
 		}

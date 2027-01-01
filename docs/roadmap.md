@@ -693,10 +693,14 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/size-cast-of-no-bits`: a size of zero or less written as a literal
       or an expression, `0'(x)` and `(2-2)'(x)`, is not reported (LRM 6.24.1);
       that of a parameter, `Z'(x)`, is, as a parameter that is no type.
-- [ ] `bugfix/shift-by-an-unknown-count`: a 2-state value shifted by a count with
-      an x or z bit is 0, not unknown: `localparam logic [31:0] P = $bits(int)
-      << 4'bz` (LRM 11.4.10). A silent wrong value; slang gives x. Already so on
-      devel.
+- [x] `bugfix/shift-by-an-unknown-count`: a shift count containing x or z
+      gives an all-x result even for a 2-state left operand (LRM 11.4.10).
+- [ ] `bugfix/two-state-division-by-zero`: preserve x for division by zero
+      with two-state operands (LRM 11.3.4, 11.4.3). With int parameters
+      n = 1 and z = 0, `n << (n / z)` shifts by zero.
+- [ ] `bugfix/ambiguous-two-state-conditional`: preserve differing bits as
+      x when an ambiguous condition selects between two-state operands
+      (LRM 11.4.11). `int'(1) << (1'bx ? bit'(0) : bit'(1))` shifts by zero.
 - [ ] `bugfix/size-cast-by-a-variable`: a cast size that is not constant is
       accepted: `k'(a + a)` with `int k`, or with k an argument of the function
       it is in (LRM 6.24.1). slang reports both. Already so on devel.
