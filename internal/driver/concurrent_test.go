@@ -52,9 +52,9 @@ func concurrentSource(n int) string {
   typedef node node_t; class via extends node_t; endclass
   function automatic int cyc(cyc_a a, via v, node n); n = 1 ? v : n; return a.w + (n == null); endfunction
   class box #(type T = node, int K = 1); T v; node keep = v; logic [K-1:0] k = '1; function T get(); return v; endfunction endclass
-  class bits_base #(int K = 1); typedef bit [K-1:0] vec; endclass
+  class bits_base #(int K = 1); protected typedef bit [K-1:0] vec; endclass
   class bits_derived extends bits_base #(7); endclass
-  class bits_alias #(type T = bits_derived); typedef T::vec V; endclass
+  class bits_alias #(type T = bits_derived) extends T; typedef T::vec V; endclass
   class nil; logic [7:0] v; endclass class cons #(type T = nil); static T t; typedef logic [$bits(t.v):0] D; D v; endclass
   class down #(int i = 0); static function int f(); if (i <= 0) return 1; return $bits(down #(i-1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; A v; endclass
   class thr #(int n = 1, type T = logic [n:0]) extends box #(T, n); static down #(n) h; localparam int V = $bits(h.v) + $bits(v); class in #(int j = n); localparam int W = V + j; endclass localparam int U = thr #(n + 1)::in #(V)::W; static function T g(T a); return a; endfunction endclass

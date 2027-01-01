@@ -642,14 +642,25 @@ func (b *binder) aliasMember(t *ast.Type) Type {
 	if member == nil || member.Kind != SymTypedef && member.Kind != SymTypeParam {
 		return Invalid
 	}
-	if !b.checkAccess(t, member) {
+	if !b.aliasAccess(t, cl, member) {
 		return Invalid
 	}
-	base := b.typeIn(cl, member, t.Position, func() Type { return b.memberType(member) })
+	base := b.aliasBase(t, cl, member)
 	if IsInvalid(base) || len(t.PackedDims) == 0 {
 		return base
 	}
 	return b.applyPackedDims(base, t)
+}
+
+// aliasBase checks the element before adding packed dimensions. Only the
+// specialization reveals whether the element is integral (LRM 7.4.1).
+func (b *binder) aliasBase(t *ast.Type, cl *Class, member *Symbol) Type {
+	base := b.typeIn(cl, member, t.Position, func() Type { return b.memberType(member) })
+	if len(t.PackedDims) != 0 && !unknownType(base) && !isTypeParam(Resolve(base)) && !IsIntegral(base) {
+		b.errorf(diag.CodeInvalidType, "7.4.1", t.Pos(), "a packed array cannot be made of %s", base)
+		return Invalid
+	}
+	return base
 }
 
 // unitOf is the compilation-unit scope around s, or nil.

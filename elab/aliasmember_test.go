@@ -58,6 +58,10 @@ class C #(type T=B) extends B; typedef T::vec V; endclass
 module top; C#(B)::V v; endmodule`, diag.CodeClassRule},
 		{"module", `class B; protected typedef int vec; endclass
 module top #(type T=B); typedef T::vec V; V v; endmodule`, diag.CodeClassRule},
+		{"packedUnpacked", `class A; typedef bit word[9]; endclass
+class B extends A; endclass
+class C #(type P=B); typedef P::word [1:0] V; endclass
+module top; C#()::V x; endmodule`, diag.CodeInvalidType},
 		{"cycle", `typedef class C;
 class D #(type T=C); typedef T::vec vec; endclass
 class C extends D#(C); endclass
