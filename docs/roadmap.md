@@ -664,6 +664,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `feature/constant-type-case`: select the first matching type in ordinary
       `case (type(T))` in generates, constant functions and queries (LRM 6.23,
       6.22.1, 12.5, 27.5). The synonyms real and realtime match (LRM 6.12).
+- [ ] `bugfix/constant-function-unreached-type-case`: a return before
+      `case (type(g))` hides a reference to the module variable g. LRM 13.4.3
+      applies throughout the constant function. slang also accepts this.
 - [ ] `bugfix/constant-function-type-reference`: outside type cases, a
       constant function can still refer to a module variable in
       `return type(v) == type(int);`. LRM 13.4.3 restricts references even

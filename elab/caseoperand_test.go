@@ -695,6 +695,11 @@ endmodule`
 	for _, tc := range []struct{ decl, subject, label, clause string }{
 		{"", "v", "int", "13.4.3"},
 		{"", "int", "p::v", "13.4.3"},
+		{"", "int", "type(v)", "13.4.3"},
+		{"", "int", "$bits(type(v))", "13.4.3"},
+		{"", "type(p::v)", "int", "13.4.3"},
+		{"int v;", "type(v)", "$bits(type(v))", ""},
+		{"", "type(p::P)", "$bits(type(arr[0]))", ""},
 		{"", "int", "arr + 1", "11.3"},
 		{"", "int", "arr[0] + 1", ""},
 		{"int v;", "v", "p::P", ""},

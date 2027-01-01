@@ -355,19 +355,16 @@ func (b *binder) bindCase(subject ast.Expr, items []caseExpr, kind string, insid
 	if c.byType {
 		// Every type expression must bind, even after a match. Collect
 		// those diagnostics together since there is no value to evaluate.
-		bind := func(e ast.Expr) BoundExpr {
-			if ref, ok := unparen(e).(*ast.TypeRef); ok {
-				return b.bindTypeRef(ref, local)
-			}
-			return b.bindSelf(e)
-		}
-		c.subj.be = bind(subject)
+		savedLocal := b.caseLocal
+		b.caseLocal = local
+		c.subj.be = b.bindSelf(subject)
 		for i := range items {
 			if env.limit {
 				break
 			}
-			items[i].be = bind(items[i].src)
+			items[i].be = b.bindSelf(items[i].src)
 		}
+		b.caseLocal = savedLocal
 	} else {
 		c.subj.be = b.bindSelf(subject)
 	}

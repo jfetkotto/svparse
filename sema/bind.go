@@ -210,7 +210,7 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 	case *ast.TypeExpr:
 		return &BTypeRef{exprInfo{Invalid, e}, b.resolveType(&e.Type)}
 	case *ast.TypeRef:
-		return b.bindTypeRef(e, nil)
+		return b.bindTypeRef(e)
 	case *ast.AssignExpr:
 		lhs, rhs := b.bindSelf(e.LHS), b.bindSelf(e.RHS)
 		if lhs == nil || rhs == nil {
@@ -248,12 +248,12 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 // bindTypeRef takes the self-determined type without evaluating the
 // operand (LRM 6.23). In a constant function the local-reference rule
 // still applies before the bound operand is discarded (LRM 13.4.3).
-func (b *binder) bindTypeRef(e *ast.TypeRef, local *Scope) BoundExpr {
+func (b *binder) bindTypeRef(e *ast.TypeRef) BoundExpr {
 	x := b.bindSelf(e.X)
 	if x == nil {
 		return bad(e)
 	}
-	if local != nil {
+	if local := b.caseLocal; local != nil && inScope(b.scope, local) {
 		if bad, _ := b.varyingItem(x, local); bad != nil {
 			b.notConst("13.4.3", bad, "a type reference in a constant function cannot depend on simulation state")
 		}
