@@ -1,0 +1,76 @@
+package elab
+
+import (
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/diag"
+)
+
+// The nearest declaration wins and each extends clause passes its own
+// arguments to the base (LRM 8.13, 8.23, 8.25, 20.6.2).
+func TestBitsOfClassAliasMember(t *testing.T) {
+	const src = `class B #(int N=2); typedef bit [N-1:0] vec; endclass
+class M #(int K=3) extends B#(K); endclass
+class C extends M#(5); endclass
+class S extends C; typedef logic [10:0] vec; endclass
+typedef B#(17) Wide;
+class D #(type T=C); typedef T::vec V; endclass
+module top;
+  D#()::V a;
+  D#(.T(S))::V b;
+  D#(Wide)::V c;
+  localparam int A=$bits(a), BITS=$bits(b), W=$bits(c);
+  if (A==5 && BITS==11 && W==17 && $bits(D#(C)::V)==5) begin:correct wire q; end
+endmodule`
+	d := mustElab(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if got := tree(d); got != "top : top\n  correct\n" {
+		t.Fatal(got)
+	}
+}
+
+// A nested class can see local typedefs and a subclass can see protected
+// ones through a class type parameter (LRM 8.18, 8.23).
+func TestAliasMemberVisible(t *testing.T) {
+	const src = `class B;
+  local typedef byte hidden;
+  protected typedef int vec;
+  class Inner #(type T=B); typedef T::hidden V; endclass
+endclass
+class C #(type T=B) extends B; typedef T::vec V; endclass
+module top;
+  B::Inner#(B)::V a;
+  C#()::V b;
+  if ($bits(a)==8 && $bits(b)==32) begin:correct wire q; end
+endmodule`
+	d := mustElab(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if got := tree(d); got != "top : top\n  correct\n" {
+		t.Fatal(got)
+	}
+}
+
+func TestAliasMemberInvalid(t *testing.T) {
+	for _, test := range []struct {
+		name, src string
+		code      string
+	}{
+		{"local", `class B; local typedef int vec; endclass
+class C #(type T=B) extends B; typedef T::vec V; endclass
+module top; C#(B)::V v; endmodule`, diag.CodeClassRule},
+		{"module", `class B; protected typedef int vec; endclass
+module top #(type T=B); typedef T::vec V; V v; endmodule`, diag.CodeClassRule},
+		{"cycle", `typedef class C;
+class D #(type T=C); typedef T::vec vec; endclass
+class C extends D#(C); endclass
+module top; D#(C)::vec v; localparam int W=$bits(v); endmodule`, diag.CodeInvalidType},
+		{"dynamic", `class C; typedef int vec[]; endclass
+class D #(type T=C); typedef T::vec V; endclass
+module top; D#(C)::V v; localparam int W=$bits(v); endmodule`, diag.CodeNotConstant},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, ds := elaborate(t, test.src, Options{Tops: []string{"top"}, CheckAssignments: true})
+			if len(ds) != 1 || ds[0].Code != test.code {
+				t.Fatalf("want %v, got %v", test.code, ds)
+			}
+		})
+	}
+}

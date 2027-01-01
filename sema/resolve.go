@@ -590,7 +590,7 @@ func (b *binder) typedefType(sym *Symbol) Type {
 		switch u := td.Underlying.(type) {
 		case *ast.TypeAlias:
 			if dependentAlias(sym.Scope, &u.Type) {
-				target = Invalid
+				target = b.aliasMember(&u.Type)
 				break
 			}
 			target = b.resolveType(&u.Type)
@@ -627,6 +627,29 @@ func (b *binder) typedefType(sym *Symbol) Type {
 		return target
 	}
 	return alias
+}
+
+// aliasMember resolves a typedef target T::item once the type parameter
+// names a class (LRM 8.23). An inherited typedef takes its parameters from
+// the specialization named by the extends clause (LRM 8.13, 8.25).
+func (b *binder) aliasMember(t *ast.Type) Type {
+	param := b.scope.Lookup(t.PackageQualifier).Symbol
+	cl, ok := Resolve(b.typeParamType(param)).(*Class)
+	if !ok {
+		return Invalid
+	}
+	member := b.classMember(cl, t.Name)
+	if member == nil || member.Kind != SymTypedef && member.Kind != SymTypeParam {
+		return Invalid
+	}
+	if !b.checkAccess(t, member) {
+		return Invalid
+	}
+	base := b.typeIn(cl, member, t.Position, func() Type { return b.memberType(member) })
+	if IsInvalid(base) || len(t.PackedDims) == 0 {
+		return base
+	}
+	return b.applyPackedDims(base, t)
 }
 
 // unitOf is the compilation-unit scope around s, or nil.

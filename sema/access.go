@@ -13,6 +13,8 @@ func memberAccess(sym *Symbol) string {
 		return ""
 	}
 	switch d := sym.Decl.(type) {
+	case *ast.Typedef:
+		return d.Access
 	case *ast.Variable:
 		return d.Access
 	case *ast.Function:
@@ -23,17 +25,18 @@ func memberAccess(sym *Symbol) string {
 	return ""
 }
 
-// checkAccess reports a use of a local or protected class member where LRM
+// checkAccess returns false and reports a use of a class member where LRM
 // 8.18 hides it. A local member is visible only inside its own class; a
 // protected one also inside the classes derived from it. Inside means within
 // the class body, a method defined out of block, or a class nested in it
 // (LRM 8.23).
-func (b *binder) checkAccess(at ast.Node, sym *Symbol) {
+func (b *binder) checkAccess(at ast.Node, sym *Symbol) bool {
 	access := memberAccess(sym)
 	if access == "" || b.scope == nil || b.m.canAccess(b.scope, sym.Scope, access) {
-		return
+		return true
 	}
 	b.errorf(diag.CodeClassRule, "8.18", at.Pos(), "%s member %q of class %s is not visible here", access, sym.Name, sym.Scope.Name)
+	return false
 }
 
 // canAccess says whether code in scope from may use a member with the given
