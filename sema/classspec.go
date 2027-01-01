@@ -303,7 +303,7 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 	if _, ok = b.keepText(e, c); !ok {
 		return Const{}, nil, false, nil
 	}
-	return c, signedAs(&p.Type, inside.overrideType(p, be.Type())), len(inside.diags()) == 0, nil
+	return c, inferredParameterType(&p.Type, be.Type()), len(inside.diags()) == 0, nil
 }
 
 // typeOfParam is the declared type of the class parameter psym, for a

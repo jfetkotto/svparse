@@ -710,6 +710,10 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/enum-merge-in-unary-operators`: preserve x bits from a
       two-state enum conditional in unary operands and results, including
       logical and reduction results (LRM 11.3.4, 11.4.11).
+- [x] `bugfix/untyped-integral-parameter-inference`: infer a logic vector
+      from the final integral value of a parameter or localparam, including
+      enums and packed structures and unions. Preserve unknown bits and
+      normalize the range to [size-1:0] (LRM 6.20.2, 6.20.4).
 - [ ] `bugfix/size-cast-by-a-variable`: a cast size that is not constant is
       accepted: `k'(a + a)` with `int k`, or with k an argument of the function
       it is in (LRM 6.24.1). slang reports both. Already so on devel.

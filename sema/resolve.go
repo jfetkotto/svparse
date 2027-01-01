@@ -3,7 +3,6 @@ package sema
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -1387,7 +1386,7 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 			if b.env.chain != nil {
 				return t // made so with the specialization (classValueOverride)
 			}
-			return signedAs(&p.Type, b.overrideType(p, t))
+			return inferredParameterType(&p.Type, t)
 		}
 	}
 	if p.DefaultExpr == nil || b.probing().leaves(b.env, sym) {
@@ -1397,56 +1396,29 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 	if be == nil {
 		return Invalid
 	}
-	return signedAs(&p.Type, be.Type())
+	return inferredParameterType(&p.Type, be.Type())
 }
 
-// overrideType is the type an untyped parameter takes from an override of type
-// t: an integral value makes it "a logic vector of the same size" (LRM 6.20.2),
-// so an enum or struct given to it is not one inside. A parameter whose default
-// already is an enum or aggregate keeps the override's, as that code reads its
-// names and members.
-func (b *binder) overrideType(p *ast.Parameter, t Type) Type {
+// inferredParameterType uses only the final value for a parameter or localparam
+// without a type or range (LRM 6.20.2, 6.20.4). Enums, packed structures and
+// packed unions are integral too (LRM 6.11.1). Converting to the operand's
+// two-state type instead of a logic vector would lose unknown bits.
+func inferredParameterType(decl *ast.Type, t Type) Type {
 	if !IsIntegral(t) {
 		return t
 	}
-	if p.DefaultExpr != nil && b.probing() == nil {
-		if b.env != nil && b.env.chain != nil {
-			// "class C #(j = $bits(C#(0)::A));" gives j a value in its own
-			// default. Its type is being worked out, and is none of these.
-			c := b.env.chain
-			if slices.Contains(c.defaults, p) {
-				return logicOfSize(t)
-			}
-			c.defaults = append(c.defaults, p)
-			defer func() { c.defaults = c.defaults[:len(c.defaults)-1] }()
-		}
-		if be := b.bindSelf(p.DefaultExpr); be != nil {
-			switch Resolve(be.Type()).(type) {
-			case *Enum, *Struct, *Union:
-				return t
-			}
-		}
-	}
-	return logicOfSize(t)
-}
-
-func logicOfSize(t Type) Type {
-	if w, ok := Bits(t); ok {
-		return intT(w, IsSigned(t), true)
-	}
-	return t
-}
-
-// signedAs applies the "signed" or "unsigned" of a parameter declared with no
-// type or range to t, the type of its value (LRM 6.20.2).
-func signedAs(decl *ast.Type, t Type) Type {
-	if !decl.Signed && !decl.Unsigned || !IsIntegral(t) {
+	w, ok := Bits(t)
+	if !ok {
 		return t
 	}
-	if w, ok := Bits(t); ok {
-		return intT(w, decl.Signed, IsFourState(t))
+	signed := IsSigned(t)
+	if decl.Signed || decl.Unsigned {
+		signed = decl.Signed
 	}
-	return t
+	if w == 1 {
+		return Vector(BaseLogic, signed, Range{0, 0}) // even one bit has an implied range
+	}
+	return intT(w, signed, true)
 }
 
 // foreachVarType is the type of a foreach loop variable (LRM 12.7.3): the
