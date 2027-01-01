@@ -1722,7 +1722,8 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 			// An aggregate with a four-state element can compare unknown.
 			four = four || holdsFourState(xt, 0) || holdsFourState(yt, 0)
 		}
-		if e.Op == "===" || e.Op == "!==" {
+		caseEquality := e.Op == "===" || e.Op == "!=="
+		if caseEquality {
 			four = false
 		}
 		n.typ = intT(1, false, four)
@@ -1733,9 +1734,19 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		propagate(x, u)
 		propagate(y, u)
 		// A type parameter's type is not known here (see isTypeParam).
-		if IsInvalid(u) && !unknownType(xt) && !unknownType(yt) && !b.openClass(xt) && !b.openClass(yt) &&
+		realCase := caseEquality && (IsReal(xt) || IsReal(yt))
+		if (IsInvalid(u) || realCase) && !unknownType(xt) && !unknownType(yt) && !b.openClass(xt) && !b.openClass(yt) &&
 			!isTypeParam(Resolve(xt)) && !isTypeParam(Resolve(yt)) {
-			b.errorf(diag.CodeIncompatibleTypes, "11.4.5", e.Pos(), "cannot compare %s with %s", xt, yt)
+			// Table 11-1 excludes floating operands only from case
+			// equality among the four equality operators (LRM 11.3).
+			if realCase {
+				if (b.env == nil || b.undecided()) && b.caseTypeMayChange(e) {
+					return n
+				}
+				b.errorf(diag.CodeInvalidExpression, "11.3", e.Pos(), "operator %s does not take a real operand", e.Op)
+			} else {
+				b.errorf(diag.CodeIncompatibleTypes, "11.4.5", e.Pos(), "cannot compare %s with %s", xt, yt)
+			}
 		}
 		return n
 	case shiftOps[e.Op]:
@@ -1755,6 +1766,21 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		b.errorf(diag.CodeIncompatibleTypes, "11.3", e.Pos(), "operator %s does not apply to %s and %s", e.Op, xt, yt)
 	}
 	return n
+}
+
+// An untyped parameter takes its type from its final value (LRM 6.20.2).
+// Follow localparams too, so a default alone cannot rule out case equality
+// before the instance supplies its overrides.
+func (b *binder) caseTypeMayChange(e *ast.Binary) bool {
+	w := dependWalk{m: b.m, from: b.scope, seen: map[*Symbol]bool{}, final: true}
+	w.walk(b.scope, e)
+	w.run()
+	for _, sym := range w.params {
+		if p, ok := sym.Decl.(*ast.Parameter); ok && p.Type.Name == "" && len(p.Type.PackedDims) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // equalityOps are the operators that compare two values for (in)equality,
