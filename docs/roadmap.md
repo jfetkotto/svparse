@@ -698,8 +698,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/two-state-division-by-zero`: division and modulus by zero
       give all x even for two-state operands, including when the result
       supplies a shift count (LRM 11.3.4, 11.4.3).
-- [ ] `bugfix/two-state-zero-negative-power`: with int parameters n = 0
-      and p = -1, `integer r = n ** p` should give all x (LRM 11.4.3).
+- [x] `bugfix/two-state-zero-negative-power`: preserve all x for zero
+      raised to a negative integral power even with two-state operands
+      (LRM 11.3.4, 11.4.3).
 - [x] `bugfix/ambiguous-two-state-conditional`: preserve differing bits as
       x when an ambiguous condition selects between two-state operands
       including when the result supplies a shift count (LRM 11.4.11).

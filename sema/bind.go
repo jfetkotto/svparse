@@ -1767,10 +1767,12 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		return n
 	case shiftOps[e.Op]:
 		if IsNumeric(xt) && IsNumeric(yt) {
-			// A four-state count can make every bit unknown even for a
-			// two-state left operand (LRM 11.4.10). Only the left operand
-			// supplies width and sign and receives the context (LRM 11.8.2).
-			if e.Op != "**" && IsIntegral(xt) && IsFourState(yt) && !IsFourState(xt) {
+			// An unknown shift count or exponent gives all x. Even a
+			// two-state signed exponent can do so for zero raised to a
+			// negative power (LRM 11.3.4, 11.4.3, 11.4.10). Only the left
+			// operand supplies width and sign and receives context (LRM 11.8.2).
+			canGiveX := IsFourState(yt) || e.Op == "**" && IsSigned(yt)
+			if IsIntegral(xt) && canGiveX && !IsFourState(xt) {
 				xt = intT(widthOf(xt), IsSigned(xt), true)
 				propagate(x, xt)
 			}
