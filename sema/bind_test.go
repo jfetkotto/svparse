@@ -171,6 +171,38 @@ func TestSelfDeterminedEvaluation(t *testing.T) {
 	}
 }
 
+func TestEnumMergeInBinaryOperators(t *testing.T) {
+	m, s := ctxScope(t, `
+typedef enum bit [3:0] {A = 10, B = 9, Z = 0, O = 1} E;
+typedef enum bit signed [3:0] {N = -2, M = -1} S;
+typedef bit [3:0] bits_t;
+localparam bits_t P = (1'bx ? A : B) | bit'(1);
+`)
+	for _, c := range []struct{ expr, want string }{
+		{"{(1'bx ? A : B) | bit'(1)}", "4'b10x1"},
+		{"((1'bx ? A : B) | bit'(1)) ^ bit'(1)", "4'b10x0"},
+		{"(1'bx ? A : B) & bits_t'(12)", "4'h8"},
+		{"(1'bx ? A : B) !== E'(8)", "1'b1"},
+		{"E'(8) == (1'bx ? A : B)", "1'bx"},
+		{"(1'bx ? A : B) ==? E'(8)", "1'bx"},
+		{"(1'bx ? A : B) < A", "1'bx"},
+		{"(1'bx ? Z : O) && O", "1'bx"},
+		{"Z || (1'bz ? Z : O)", "1'bx"},
+		{"A + (1'bx ? A : B)", "4'bxxxx"},
+		{"A << (1'bx ? Z : O)", "4'bxxxx"},
+		{"(1'bx ? A : B) << bit'(1)", "4'b0xx0"},
+		{"(1'bx ? N : M) | byte'(0)", "8'sb1111111x"},
+		{"(1'bx ? N : M) | unsigned'(byte'(0))", "8'b0000111x"},
+		{"P", "4'h9"},
+		{"bits_t'((1'bx ? A : B) | bit'(1))", "4'h9"},
+	} {
+		got := mustEval(t, m, s, c.expr)
+		if got.Kind != ConstInt || got.Int.String() != c.want {
+			t.Errorf("%s = %v, want %s", c.expr, got, c.want)
+		}
+	}
+}
+
 func TestShortrealPrecision(t *testing.T) {
 	m, s := ctxScope(t, `
 localparam shortreal P = 16777217.0;

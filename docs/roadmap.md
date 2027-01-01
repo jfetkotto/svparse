@@ -704,11 +704,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/ambiguous-two-state-conditional`: preserve differing bits as
       x when an ambiguous condition selects between two-state operands
       including when the result supplies a shift count (LRM 11.4.11).
-- [ ] `bugfix/enum-merge-in-binary-operators`: a two-state binary operand
-      type clears x from an enum conditional before the operation (LRM
-      11.3.4, 11.4.11). For `typedef enum bit [3:0] {A=10, B=9} E;`,
-      `{(1'bx ? A : B) | bit'(1)}` should give 4'b10x1 and
-      `(1'bx ? A : B) !== E'(8)` should be true.
+- [x] `bugfix/enum-merge-in-binary-operators`: preserve x bits from a
+      two-state enum conditional in binary operands and intermediate
+      results (LRM 11.3.4, 11.4.11).
 - [ ] `bugfix/size-cast-by-a-variable`: a cast size that is not constant is
       accepted: `k'(a + a)` with `int k`, or with k an argument of the function
       it is in (LRM 6.24.1). slang reports both. Already so on devel.

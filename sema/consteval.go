@@ -724,7 +724,7 @@ func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 		return b.widen(be.Source(), c, be.Type())
 	}
 	switch be.(type) {
-	case *BCond, *BConcat, *BReplicate:
+	case *BCond, *BConcat, *BReplicate, *BBinary:
 		return b.convMerged(c, be.Type()), true
 	}
 	return b.conv(c, be.Type()), true
@@ -1357,14 +1357,14 @@ func (b *binder) binaryOp(n *BBinary, t Type, x, y *Const) (Const, bool) {
 		if x.Kind != ConstInt || y.Kind != ConstInt {
 			return b.notConst("11.4.10", n.src, "shift operands must be integral")
 		}
-		xv := b.conv(*x, t).Int
+		xv := b.convMerged(*x, t).Int
 		fn := map[string]func(a, c svint.Value) svint.Value{"<<": svint.Shl, ">>": svint.Shr, "<<<": svint.Sshl, ">>>": svint.Sshr}[op]
 		return intConst(fn(xv, y.Int.AsUnsigned())), true
 	}
 	if IsReal(n.typ) {
 		return b.evalRealArith(n, *x, *y)
 	}
-	xv, yv := b.conv(*x, t).Int, b.conv(*y, t).Int
+	xv, yv := b.convMerged(*x, t).Int, b.convMerged(*y, t).Int
 	switch op {
 	case "+":
 		return intConst(svint.Add(xv, yv)), true
@@ -1614,7 +1614,7 @@ func (b *binder) evalRel(n *BBinary, x, y Const) (Const, bool) {
 			return Const{}, false
 		}
 	} else {
-		xv, yv = b.conv(x, ot).Int, b.conv(y, ot).Int
+		xv, yv = b.convMerged(x, ot).Int, b.convMerged(y, ot).Int
 	}
 	fn := map[string]func(a, c svint.Value) svint.Value{
 		"==": svint.Eq, "!=": svint.Ne, "===": svint.CaseEq, "!==": svint.CaseNe, "==?": svint.WildEq, "!=?": svint.WildNe,
@@ -1623,8 +1623,8 @@ func (b *binder) evalRel(n *BBinary, x, y Const) (Const, bool) {
 	return intConst(fn(xv, yv)), true
 }
 
-// convMerged keeps the width and sign of a conditional or concatenation
-// without clearing x bits from a merge of two-state enum values. The enum
+// convMerged applies operand and result widths and signs without clearing
+// x bits introduced by a merge of two-state enum values. The enum
 // keeps its declared type, but only assignment or a cast converts the
 // intermediate value to two-state (LRM 11.3.4, 11.4.11).
 func (b *binder) convMerged(c Const, t Type) Const {
