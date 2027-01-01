@@ -289,7 +289,7 @@ func (b *binder) compareIn(at ast.Expr, f func(x, y svint.Value) svint.Value, x 
 type boundCase struct {
 	subj    caseExpr
 	items   []caseExpr
-	varying ast.Expr // first forbidden reference in a constant function
+	varying []varyingLabel // forbidden references in a constant function
 	// typ is the type all are worked out in, of those whose type is known
 	// and numeric; all says that is every one (see caseType).
 	typ   Type
@@ -300,6 +300,11 @@ type boundCase struct {
 	types   []memberTypes
 	left    BoundExpr
 	several bool
+}
+
+type varyingLabel struct {
+	index int
+	at    ast.Expr
 }
 
 // caseExpr is an expression of a case.
@@ -550,6 +555,63 @@ func (b *binder) varyingSize(n *BCall) string {
 	return ""
 }
 
+// varyingCaseSystem recognizes system functions outside the constant sets
+// of LRM 11.2.1. In particular a file operation depends on external state.
+func varyingCaseSystem(name string) bool {
+	return len(name) > 1 && name[0] == '$' && !constantFunctions[name] &&
+		!typeQueries[name] && name != "$timeunit" && name != "$timeprecision"
+}
+
+// varyingCaseFunction follows simple return expressions without invoking
+// a skipped function (LRM 12.5, 13.4.3). Follow each wrapper at most once,
+// including when the call graph is recursive. Leave methods whose bindings
+// depend on a class specialization to the interpreter.
+func varyingCaseFunction(fn *Symbol) bool {
+	if fn == nil || fn.Kind != SymFunction {
+		return false
+	}
+	seen := make(map[*Symbol]bool)
+	work := []*Symbol{fn}
+	for len(work) != 0 {
+		f := work[len(work)-1]
+		work = work[:len(work)-1]
+		if seen[f] || f.Child == nil || isMethod(f) {
+			continue
+		}
+		seen[f] = true
+		decl, ok := f.Decl.(*ast.Function)
+		if !ok || len(decl.Stmts) != 1 {
+			continue
+		}
+		ret, ok := decl.Stmts[0].(*ast.Return)
+		if !ok || ret.Value == nil {
+			continue
+		}
+		varying := false
+		ast.Inspect(ret.Value, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.Ident:
+				s := f.Child.valueAt(x.Name, x.Pos(), x)
+				varying = varying || varyingCaseSystem(x.Name) || s != nil && neverConstant(s) && !inScope(s.Scope, f.Child)
+			case *ast.Call:
+				if x.With != nil {
+					return false // its iterator has a scope of its own
+				}
+				if callee := calledByName(f.Child, x); callee != nil {
+					work = append(work, callee)
+				}
+			case *ast.TypeRef, *ast.TypeExpr, *ast.ScopedName, *ast.PatternItem:
+				return false
+			}
+			return !varying
+		})
+		if varying {
+			return true
+		}
+	}
+	return false
+}
+
 // varyingItem checks references without evaluating an item that might never
 // be reached (LRM 12.5). Every generate item must be constant (LRM A.4.2,
 // 11.2.1). In a constant function, variables must be local (LRM 13.4.3).
@@ -571,7 +633,7 @@ func (b *binder) varyingItem(item BoundExpr, local *Scope) (bad ast.Expr, clause
 			}
 			bad = n.src
 		case *BCall:
-			if varyingFunctions[n.Name] {
+			if varyingCaseSystem(n.Name) || varyingCaseFunction(n.Sym) {
 				bad = n.src
 				return false
 			}
@@ -688,8 +750,8 @@ func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
 	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Kind, s.Inside) })
 	if it.sym != nil && s.Kind == "case" && !s.Inside {
 		for i := range c.items {
-			if c.varying, _ = it.b.varyingItem(c.items[i].be, it.sym.Child); c.varying != nil {
-				break
+			if bad, _ := it.b.varyingItem(c.items[i].be, it.sym.Child); bad != nil {
+				c.varying = append(c.varying, varyingLabel{i, bad})
 			}
 		}
 	}
@@ -861,9 +923,18 @@ func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
 }
 
 // selectItem is the index of the item of s, bound as c, that matches, or -1.
-func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
-	if c.varying != nil {
-		return -1, it.fail("13.4.3", c.varying, "a case item in a constant function cannot depend on simulation state")
+func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (item int, ok bool) {
+	failed := -1
+	if len(c.varying) != 0 {
+		// Preserve errors in the subject and reached items. A label that
+		// failed evaluation already has its own diagnostic.
+		defer func() {
+			for _, v := range c.varying {
+				if v.index != failed {
+					item, ok = -1, it.fail("13.4.3", v.at, "a case item in a constant function cannot depend on simulation state")
+				}
+			}
+		}()
 	}
 	b := it.b
 	defer it.effects(sc)()
@@ -923,6 +994,9 @@ func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
 		}
 		y, ok := b.evalWide(e.be)
 		if !ok {
+			if b.set.Len() != 0 {
+				failed = i
+			}
 			return -1, false
 		}
 		if !numeric(y) {

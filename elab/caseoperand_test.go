@@ -626,3 +626,37 @@ func TestInsideRangeIsItsComparisons(t *testing.T) {
 	}
 	t.Logf("%d ranges, %d wrong: %v", len(want), failed, outcomes)
 }
+
+// A skipped call must be eligible in a constant function (LRM 13.4.3)
+// without being executed or suppressing earlier diagnostics (LRM 12.5).
+func TestCaseCallsAfterMatch(t *testing.T) {
+	for _, tc := range []struct{ subject, first, later, want string }{
+		{"$time", "1", "state_var", "[11.2.1 13.4.3]"},
+		{"r", "$time", "state_var", "[11.2.1 13.4.3]"},
+		{"r", "1.0", "g()", "[13.4.3]"},
+		{"r", "1.0", "wrapper()", "[13.4.3]"},
+		{"r", "1.0", `$fopen("file")`, "[13.4.3]"},
+		{"r", "1.0", "legal(1), recurse(1)", "[]"},
+	} {
+		src := `module top;
+  int state_var;
+  localparam int P = 2;
+  function automatic int g(); return state_var; endfunction
+  function automatic int wrapper(); return g(); endfunction
+  function automatic int legal(int x); int state_var = x; return state_var + P; endfunction
+  function automatic int recurse(int x); return recurse(x); endfunction
+  function automatic int f(input real r);
+    case (` + tc.subject + `)
+      ` + tc.first + `: return 7;
+      ` + tc.later + `: return 9;
+      default: return 3;
+    endcase
+  endfunction
+  localparam int V = f(1);
+endmodule`
+		d, ds := elaborate(t, src, Options{})
+		if fmt.Sprint(clauses(ds)) != tc.want || tc.want == "[]" && paramStr(d.Tops[0], "V") != "32'sh00000007" {
+			t.Errorf("%+v: diagnostics %v, V = %s", tc, ds, paramStr(d.Tops[0], "V"))
+		}
+	}
+}

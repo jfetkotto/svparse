@@ -164,7 +164,7 @@ func TestRealCaseQueries(t *testing.T) {
 // A failed selector or label must keep its diagnostic when a later generate
 // label also violates LRM 11.2.1. Size queries require a fixed type (LRM 20.7).
 func TestGenerateCaseItemDiagnostics(t *testing.T) {
-	m, c := model(t, "module top; int b[], v, w, a[4]; endmodule")
+	m, c := model(t, "module top; int b[], v, w, a[4]; function automatic int g(); return v; endfunction endmodule")
 	sc := defScope(t, m, c, "top")
 	for _, tc := range []struct {
 		subject, first, second, want string
@@ -177,6 +177,8 @@ func TestGenerateCaseItemDiagnostics(t *testing.T) {
 		{"1.5", "1.5", "$bits(b)", "[20.6.2]"},
 		{"1.5", "1.5", "$size(a, w)", "[11.2.1]"},
 		{"1.5", "1.5", "$size(a, 1)", "[]"},
+		{"1.5", "1.5", "g()", "[11.2.1]"},
+		{"1.5", "1.5", `$fopen("file")`, "[11.2.1]"},
 	} {
 		items := []ast.Expr{parseExprText(t, tc.first), parseExprText(t, tc.second)}
 		i, ok, ds := m.EvalCase(sc, parseExprText(t, tc.subject), items, nil)
