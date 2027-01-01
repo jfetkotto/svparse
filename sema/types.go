@@ -1152,7 +1152,10 @@ func matchesIn(a, b Type, m *matching) bool {
 		return ok && matchesIn(a.Elem, b.Elem, m)
 	case *Queue:
 		b, ok := b.(*Queue)
-		return ok && a.Bound == b.Bound && matchesIn(a.Elem, b.Elem, m)
+		// Only fixed-size arrays must agree on bounds (LRM 6.22.1 f).
+		// Identical keeps queue limits because writes can discard elements
+		// past the bound (LRM 7.10.5).
+		return ok && (!m.exact || a.Bound == b.Bound) && matchesIn(a.Elem, b.Elem, m)
 	case *AssocArray:
 		b, ok := b.(*AssocArray)
 		return ok && matchesIn(a.Elem, b.Elem, m) && ((a.Index == nil && b.Index == nil) || (a.Index != nil && b.Index != nil && matchesIn(a.Index, b.Index, m)))
@@ -1306,7 +1309,7 @@ func Equivalent(a, b Type) bool {
 		return ok && Equivalent(a.Elem, b.Elem)
 	case *Queue:
 		b, ok := b.(*Queue)
-		return ok && a.Bound == b.Bound && Equivalent(a.Elem, b.Elem)
+		return ok && Equivalent(a.Elem, b.Elem) // LRM 6.22.2 e
 	case *AssocArray:
 		b, ok := b.(*AssocArray)
 		return ok && Equivalent(a.Elem, b.Elem) && ((a.Index == nil && b.Index == nil) || (a.Index != nil && b.Index != nil && Equivalent(a.Index, b.Index)))
