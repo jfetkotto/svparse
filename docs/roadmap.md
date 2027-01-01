@@ -654,6 +654,8 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/real-case-selection`: compare ordinary `case` operands in
       real or shortreal precision when the subject or any item is real,
       in constant functions and generates (LRM 12.5, 27.5).
+- [x] `bugfix/real-case-equality`: reject explicit `===` and `!==` when
+      either operand is real, realtime or shortreal (LRM 11.3, Table 11-1).
 - [ ] `bugfix/constant-case-skipped-function-body`: a skipped case item
       `g()` can still call a function whose local initializer reads a module
       variable, as in `function automatic int g(); int x = state_var; return x;

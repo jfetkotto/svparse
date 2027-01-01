@@ -744,7 +744,14 @@ func (c *assignChecker) comparison(s *sema.Scope, e *ast.Binary) {
 	default:
 		return
 	}
-	be, _ := c.inst.Bind(s, e)
+	be, ds := c.inst.Bind(s, e)
+	// A type argument can make this case equality's operand real
+	// (LRM 11.3, Table 11-1). Nested operators get their own visit.
+	for _, d := range ds {
+		if d.Code == diag.CodeInvalidExpression && d.Clause == "11.3" && d.Range == e.Pos() {
+			c.report(d)
+		}
+	}
 	if sema.BadComparison(be) {
 		b := be.(*sema.BBinary)
 		c.errorf(diag.CodeIncompatibleTypes, "11.2.2", e.Pos(), "cannot compare %s with %s", b.X.Type(), b.Y.Type())

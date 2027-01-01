@@ -408,6 +408,7 @@ slang/expression/bad-value-range-with-non-numeric-bounds	false-accept missing=5	
 slang/expression/bad-value-range-with-non-numeric-tolerance-bounds	false-accept missing=5	slang-corpus/operator-operand-types
 slang/expression/bare-associative-pattern-in-unpacked-array-concat-without-op	wrong-line missing=8	slang-corpus/unsure, slang-corpus/not-bugs
 slang/expression/bits-of-non-bitstream-types-is-an-error	false-accept missing=11	slang-corpus/system-task-argument-types
+slang/expression/case-equality-on-real-operands	false-reject extra=8,9,10	Table 11-1 (11.3) excludes real and shortreal from === and !== even with an integral operand.
 slang/expression/chained-method-calls-require-parentheses	false-accept missing=3	slang-corpus/select-of-method-result-without-parentheses
 slang/expression/chandle-errors	wrong-line missing=2,7	slang-corpus/port-type-not-a-type, slang-corpus/union-member-types
 slang/expression/chandles	false-reject extra=22	svparse-module-without-parameter-default-elaborated-as-top
@@ -435,6 +436,7 @@ slang/expression/invalid-property-expression-in-normal-subroutine-call	wrong-lin
 slang/expression/invalid-select-after-range-select	false-accept missing=6,7	slang-corpus/select-after-range-select
 slang/expression/invalid-specparam-regress-gh-417	false-accept missing=2	slang-corpus/dimension-rules, slang-corpus/item-in-a-scope-that-cannot-hold-it
 slang/expression/lhs-assignment-pattern-bit-width-checking	false-reject extra=4,12,19	slang-corpus/pattern-lvalue-in-constant-function
+slang/expression/more-operator-eval-tests	false-reject extra=24,25	Table 11-1 (11.3) excludes the shortreal operands of === and !== in these assertions.
 slang/expression/named-argument-not-allowed-in-builtin-method	false-accept missing=5	slang-corpus/unsure
 slang/expression/new-array-expression	wrong-line missing=10,11	svparse-enum-port-connections-not-checked, slang-corpus/event-expression-operand-types
 slang/expression/no-range-select-ordering-error-for-single-bit-value	false-accept missing=4	slang-corpus/not-bugs
