@@ -128,3 +128,43 @@ func TestTypeComparisonDynamicOverride(t *testing.T) {
 		}
 	}
 }
+
+// An array method's iterator can hide a dynamic array or itself be
+// dynamic after specialization (LRM 7.12, 6.23).
+func TestTypeComparisonIteratorOverride(t *testing.T) {
+	for _, tc := range []struct {
+		call    string
+		dynamic bool
+	}{
+		{"fixed.sum(q) with (type(q[0]) == type(bit))", false},
+		{"fixed.sum with (type(item[0]) == type(bit))", false},
+		{"fixed.sum with (type(q[0]) == type(int))", true},
+		{"a.sum with (type(item[0]) == type(int))", true},
+		{"a.sum(row) with (fixed.sum(x) with (type(row[0]) == type(int)))", true},
+		{"a.sum(row) with (fixed.sum(row) with (type(row[0]) == type(bit)))", false},
+	} {
+		for _, context := range []string{
+			"if (type(E) == type(bit)) begin : g end",
+			"initial if (0) begin if (type(E) == type(bit)) ; end",
+			"initial b = E;",
+		} {
+			body := strings.Replace(context, "E", tc.call, 1)
+			if context == "initial b = E;" {
+				body = strings.Replace(body, ".sum", ".find_index", 1)
+			}
+			for _, actual := range []string{"D", "F"} {
+				src := "typedef int F[2]; typedef int D[]; module m #(type T=F); " +
+					"T item, q, a[3]; int fixed[2], b[$]; " + body +
+					" endmodule module top; m #(" + actual + ") u(); endmodule"
+				_, ds := elaborate(t, src, Options{CheckAssignments: true})
+				want := 0
+				if tc.dynamic && actual == "D" {
+					want = 1
+				}
+				if len(ds) != want || len(ds) > 0 && ds[0].Clause != "6.23" {
+					t.Errorf("%s with %s: want %d dynamic element errors, got %v", body, actual, want, ds)
+				}
+			}
+		}
+	}
+}

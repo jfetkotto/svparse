@@ -382,7 +382,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 	ast.Inspect(root, func(x ast.Node) bool {
 		switch x.(type) {
 		case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase:
-			c.generateTypeOperands(s, x)
+			c.typeOperands(s, x)
 			return false
 		case *ast.GenerateBlock:
 			return false // elaborated as a node of its own
@@ -401,6 +401,11 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		}
 		if c.untaken {
 			switch x := x.(type) {
+			case *ast.Call:
+				if x.With != nil && x.Constraints == nil {
+					c.typeOperands(s, x)
+					return false
+				}
 			case *ast.TypeRef:
 				// The operand is never evaluated, even on a taken path (LRM 6.23).
 				c.typeOperand(s, x)
@@ -568,8 +573,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.Call:
 			c.indexedCallee(s, x, nil)
 			if x.With != nil || x.Constraints != nil {
-				// Its iterator is not a name outside it, so only the
-				// indexed calls inside are checked (see withCallees).
+				// Check the clause in its iterator scope (see withCallees).
 				c.withCallees(s, x, nil)
 				return false
 			}
@@ -578,25 +582,41 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 	})
 }
 
-// A type override can make a selection in a generate header dynamic
-// (LRM 6.23). The enclosing instance owns the header, including the
-// genvar step, while each selected block is checked separately.
-func (c *assignChecker) generateTypeOperands(s *sema.Scope, g ast.Node) {
-	if c.node == nil || len(c.node.Env.Types) == 0 {
+// typeOperands checks where an override can make a selection dynamic
+// (LRM 6.23) in expressions skipped by walk. The enclosing instance owns
+// a generate header, while each selected block is checked separately.
+func (c *assignChecker) typeOperands(s *sema.Scope, root ast.Node) {
+	if root == nil || c.node != nil && len(c.node.Env.Types) == 0 {
 		return
 	}
-	if loop, ok := g.(*ast.GenerateFor); ok {
+	if loop, ok := root.(*ast.GenerateFor); ok {
 		s = c.e.model.HeaderScope(s, loop)
 	}
-	ast.Inspect(g, func(x ast.Node) bool {
+	ast.Inspect(root, func(x ast.Node) bool {
 		switch x := x.(type) {
 		case *ast.GenerateBlock:
 			return false
+		case *ast.Call:
+			if x.With != nil && x.Constraints == nil {
+				bound, _ := c.inst.Query(s, x)
+				c.withTypeOperands(s, x, bound)
+				return false
+			}
 		case *ast.TypeRef:
 			c.typeOperand(s, x)
 		}
 		return true
 	})
+}
+
+// Only the with expression sees the iterator. Its type comes from
+// the receiver in this specialization (LRM 7.12).
+func (c *assignChecker) withTypeOperands(s *sema.Scope, x *ast.Call, bound sema.BoundExpr) {
+	c.typeOperands(s, x.Func)
+	if call, ok := bound.(*sema.BCall); ok && call.Iter != nil {
+		s = call.Iter.Scope
+	}
+	c.typeOperands(s, x.With)
 }
 
 func (c *assignChecker) typeOperand(s *sema.Scope, x *ast.TypeRef) {
@@ -622,12 +642,11 @@ func (c *assignChecker) values(s *sema.Scope, x ast.Node) {
 
 // headerTypes checks aggregates and type references written in the header item x.
 func (c *assignChecker) headerTypes(s *sema.Scope, x ast.Node) {
+	c.typeOperands(s, x)
 	ast.Inspect(x, func(x ast.Node) bool {
-		switch x := x.(type) {
+		switch x.(type) {
 		case *ast.Struct, *ast.Union:
 			c.values(s, x)
-		case *ast.TypeRef:
-			c.typeOperand(s, x)
 		}
 		return true
 	})
@@ -697,7 +716,8 @@ func (c *assignChecker) withCallees(s *sema.Scope, call *ast.Call, shadow []stri
 	// Only the enclosing call binds the iterator in its with clause
 	// (LRM 7.12). It binds any nested clauses at the same time.
 	if len(shadow) == 0 {
-		_, ds := c.inst.Query(s, call)
+		bound, ds := c.inst.Query(s, call)
+		c.withTypeOperands(s, call, bound)
 		for _, d := range ds {
 			if d.Code == diag.CodeInvalidExpression && d.Clause == "11.3" {
 				c.report(d)
