@@ -287,6 +287,7 @@ func (b *binder) compareIn(at ast.Expr, f func(x, y svint.Value) svint.Value, x 
 // as the type they are compared in rests on every one of them. It is not
 // changed once made.
 type boundCase struct {
+	byType  bool // ordinary case with type references (LRM 6.23)
 	subj    caseExpr
 	items   []caseExpr
 	varying []varyingLabel // forbidden references in a constant function
@@ -323,19 +324,54 @@ type caseExpr struct {
 	limit, gaveUp bool
 }
 
+// A type reference can only be compared with another type reference
+// (LRM 6.23), even in an item after the first match (LRM 12.5).
+func caseTypeRef(e ast.Expr) bool {
+	_, ok := unparen(e).(*ast.TypeRef)
+	return ok
+}
+
+const mixedTypeCase = "a case cannot compare a type reference with a value"
+
 // bindCase binds subject and the expressions of items, which have src and item
-// set, for a case or, if inside is set, a "case ... inside". If the subject has
-// no value the items are not bound: there is nothing to compare them with.
-func (b *binder) bindCase(subject ast.Expr, items []caseExpr, kind string, inside bool) *boundCase {
+// set, for a case or, if inside is set, a "case ... inside". In a constant
+// function local gives the scope for checking names inside type() (LRM 13.4.3).
+func (b *binder) bindCase(subject ast.Expr, items []caseExpr, kind string, inside bool, local *Scope) *boundCase {
 	c := &boundCase{subj: caseExpr{src: subject}, items: items}
 	saved := b.set
 	b.set = diag.Set{}
-	c.subj.be = b.bindSelf(subject)
+	env := b.environment()
+	if kind == "case" && !inside {
+		byType := caseTypeRef(subject)
+		c.byType = byType
+		for i := range items {
+			e := items[i].src
+			if e != nil && caseTypeRef(e) != byType {
+				c.byType = true
+				b.errorf(diag.CodeInvalidExpression, "6.23", e.Pos(), mixedTypeCase)
+			}
+		}
+	}
+	if c.byType {
+		// Every type expression must bind, even after a match. Collect
+		// those diagnostics together since there is no value to evaluate.
+		savedLocal := b.caseLocal
+		b.caseLocal = local
+		c.subj.be = b.bindSelf(subject)
+		for i := range items {
+			if env.limit {
+				break
+			}
+			items[i].be = b.bindSelf(items[i].src)
+		}
+		b.caseLocal = savedLocal
+	} else {
+		c.subj.be = b.bindSelf(subject)
+	}
 	c.subj.ds = b.diags()
 	b.set = saved
-	env := b.environment()
 	c.subj.limit = env.limit
-	if env.limit || !c.subj.typed() {
+	if c.byType || env.limit || !c.subj.typed() {
 		return c
 	}
 	gaveUp := env.gaveUp
@@ -669,6 +705,38 @@ func (b *binder) varyingItem(item BoundExpr, local *Scope) (bad ast.Expr, clause
 	return bad, clause
 }
 
+// selectTypeCase compares self-determined types without evaluating the
+// expressions inside type() (LRM 6.23, 6.22.1). Only a known miss permits
+// trying the next label or taking the default (LRM 12.5, 27.5).
+func (b *binder) selectTypeCase(c *boundCase) (int, bool) {
+	b.reach(&c.subj)
+	if len(c.subj.ds) != 0 || c.subj.limit {
+		return -1, false
+	}
+	operand := func(e *caseExpr) (Type, bool) {
+		t, ok := b.comparisonType(e.be)
+		if !ok {
+			b.notConst("6.23", e.src, "the type compared here is not known at compile time")
+		}
+		return t, ok
+	}
+	x, ok := operand(&c.subj)
+	if !ok {
+		return -1, false
+	}
+	for i := range c.items {
+		e := &c.items[i]
+		y, ok := operand(e)
+		if !ok {
+			return -1, false
+		}
+		if Matches(x, y) {
+			return e.item, true
+		}
+	}
+	return -1, true
+}
+
 // EvalCase finds the item that a case generate selects (LRM 27.5): the index in
 // items, the case item expressions in the order written, of the first that
 // matches subject, or -1 if none does. All contribute to the comparison type
@@ -695,8 +763,11 @@ func (b *binder) evalCase(subject ast.Expr, items []ast.Expr, generate bool) (ma
 		exprs[i] = caseExpr{src: x, item: i}
 	}
 	end := b.evaluation()
-	c := b.bindCase(subject, exprs, "case", false)
+	c := b.bindCase(subject, exprs, "case", false, nil)
 	end()
+	if c.byType {
+		return b.selectTypeCase(c)
+	}
 	// Preserve diagnostics from evaluation. Check the remaining items even
 	// if a bad subject or an earlier item stopped the search.
 	next := 0
@@ -753,10 +824,14 @@ func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
 		return c
 	}
 	var c *boundCase
-	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Kind, s.Inside) })
-	if it.sym != nil && s.Kind == "case" && !s.Inside {
+	var local *Scope
+	if it.sym != nil {
+		local = it.sym.Child
+	}
+	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Kind, s.Inside, local) })
+	if local != nil && s.Kind == "case" && !s.Inside && !c.byType {
 		for i := range c.items {
-			if bad, _ := it.b.varyingItem(c.items[i].be, it.sym.Child); bad != nil {
+			if bad, _ := it.b.varyingItem(c.items[i].be, local); bad != nil {
 				c.varying = append(c.varying, varyingLabel{i, bad})
 			}
 		}
@@ -798,7 +873,7 @@ func (in *Instance) QueryCaseValues(sc *Scope, s *ast.Case) (width int, signed b
 	b := in.binder(sc)
 	b.quiet = true
 	defer b.evaluation()()
-	c := b.bindCase(s.Subject, caseExprs(s), s.Kind, false)
+	c := b.bindCase(s.Subject, caseExprs(s), s.Kind, false, nil)
 	if !c.all || c.width <= 0 || c.width > svint.MaxWidth/max(1, len(c.items)) || len(c.subj.ds) != 0 {
 		return 0, false, nil
 	}
@@ -884,7 +959,11 @@ func (in *Instance) QueryCaseItem(sc *Scope, s *ast.Case) (item int, known, runs
 			srcs[i] = exprs[i].src
 		}
 		var i int
-		if i, known = b.evalCase(s.Subject, srcs, false); i >= 0 {
+		if i, known = b.evalCase(s.Subject, srcs, false); !known && caseTypeRef(s.Subject) {
+			// A missing type parameter cannot be supplied by running
+			// the design. Type comparisons are constant (LRM 6.23).
+			return -1, false, false
+		} else if i >= 0 {
 			item = exprs[i].item
 		} else {
 			item = -1
@@ -892,7 +971,7 @@ func (in *Instance) QueryCaseItem(sc *Scope, s *ast.Case) (item int, known, runs
 	} else {
 		defer b.evaluation()()
 		it := &interp{b: b, vars: map[*Symbol]Const{}, env: b.environment()}
-		item, known = it.selectItem(sc, s, b.bindCase(s.Subject, exprs, s.Kind, s.Inside))
+		item, known = it.selectItem(sc, s, b.bindCase(s.Subject, exprs, s.Kind, s.Inside, nil))
 	}
 	if !known {
 		return -1, false, NeedsRun(b.diags())
@@ -930,6 +1009,9 @@ func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
 
 // selectItem is the index of the item of s, bound as c, that matches, or -1.
 func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (item int, ok bool) {
+	if c.byType {
+		return it.b.selectTypeCase(c)
+	}
 	failed := -1
 	if len(c.varying) != 0 {
 		// Preserve errors in the subject and reached items. A label that

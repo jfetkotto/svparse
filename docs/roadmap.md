@@ -656,13 +656,32 @@ note under it. The history of how v2.0.1 was built is in git.
       in constant functions and generates (LRM 12.5, 27.5).
 - [x] `bugfix/real-case-equality`: reject explicit `===` and `!==` when
       either operand is real, realtime or shortreal (LRM 11.3, Table 11-1).
+- [ ] `bugfix/queue-type-matching`: Matches and Equivalent distinguish
+      queues with different bounds even with the same element type.
+      Check LRM 6.22.1 and 6.22.2 while preserving the distinction for
+      Identical, since a bound can affect what the queue stores.
 - [ ] `bugfix/constant-case-skipped-function-body`: a skipped case item
       `g()` can still call a function whose local initializer reads a module
       variable, as in `function automatic int g(); int x = state_var; return x;
       endfunction`. The check follows simple return expressions only. LRM
       13.4.3 applies to the entire function. slang also accepts this.
-- [ ] `feature/constant-case-of-other-types`: a generate `case (type(T))`
-      (LRM 6.23) silently picks no branch. `inside` with a string or a real
+      A skipped `type(g())` label can similarly miss a nonlocal read in
+      an assignment to the function name or a multi-statement body.
+- [x] `feature/constant-type-case`: select the first matching type in ordinary
+      `case (type(T))` in generates, constant functions and queries (LRM 6.23,
+      6.22.1, 12.5, 27.5). The synonyms real and realtime match (LRM 6.12).
+- [ ] `bugfix/constant-function-unreached-type-case`: a return before
+      `case (type(g))` hides a reference to the module variable g. LRM 13.4.3
+      applies throughout the constant function. slang also accepts this.
+- [ ] `bugfix/constant-function-type-reference`: outside type cases, a
+      constant function can still refer to a module variable in
+      `return type(v) == type(int);`. LRM 13.4.3 restricts references even
+      though 6.23 leaves the operand unevaluated. slang also accepts it.
+- [ ] `bugfix/type-of-indexed-int-plus-literal`: with `int a[2];`,
+      `type(a[0] + 1)` matches integer in svparse and int in slang.
+      This affects type equality and type cases (LRM 6.23). Check the
+      self-determined expression type. Already so for equality on devel.
+- [ ] `feature/constant-case-of-other-types`: `inside` with a string or a real
       operand, which it compares with `==` (LRM 11.4.13), has no value. slang
       evaluates both. For a string see `bugfix/constant-string-index-and-case`.
       Already so on devel.

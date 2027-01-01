@@ -776,3 +776,27 @@ endmodule`
 		t.Fatalf("want an error for each of the two selects of the W=0 instance only, got %v", ds)
 	}
 }
+
+// Each specialization selects a block using matching types (LRM 6.23,
+// 6.22.1, 27.5). Check the tree because selecting nothing can be silent.
+func TestTypeCaseGenerate(t *testing.T) {
+	d := mustElab(t, `module m #(type T = int);
+  case (type(T))
+    type(int): begin : integral wire a; end
+    type(real): begin : floating wire b; end
+    default: begin : other wire c; end
+  endcase
+endmodule
+module top; m i(); m#(real) r(); m#(bit) b(); endmodule`, Options{})
+	const want = `top : top
+  i : m
+    integral
+  r : m
+    floating
+  b : m
+    other
+`
+	if got := tree(d); got != want {
+		t.Errorf("type case generated\n%s\nwant\n%s", got, want)
+	}
+}

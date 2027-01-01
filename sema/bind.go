@@ -210,19 +210,7 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 	case *ast.TypeExpr:
 		return &BTypeRef{exprInfo{Invalid, e}, b.resolveType(&e.Type)}
 	case *ast.TypeRef:
-		// "type(x)" is the type of an expression, or of a data type (LRM 6.23).
-		x := b.bindSelf(e.X)
-		if x == nil {
-			return bad(e)
-		}
-		if tr, ok := x.(*BTypeRef); ok {
-			return &BTypeRef{exprInfo{Invalid, e}, tr.T}
-		}
-		t := x.Type()
-		if overWide(t) {
-			t = Invalid // nothing can be declared of a type no value is wide enough for
-		}
-		return &BTypeRef{exprInfo{Invalid, e}, t}
+		return b.bindTypeRef(e)
 	case *ast.AssignExpr:
 		lhs, rhs := b.bindSelf(e.LHS), b.bindSelf(e.RHS)
 		if lhs == nil || rhs == nil {
@@ -255,6 +243,29 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		return bad(e)
 	}
 	return bad(e)
+}
+
+// bindTypeRef takes the self-determined type without evaluating the
+// operand (LRM 6.23). In a constant function the local-reference rule
+// still applies before the bound operand is discarded (LRM 13.4.3).
+func (b *binder) bindTypeRef(e *ast.TypeRef) BoundExpr {
+	x := b.bindSelf(e.X)
+	if x == nil {
+		return bad(e)
+	}
+	if local := b.caseLocal; local != nil && inScope(b.scope, local) {
+		if bad, _ := b.varyingItem(x, local); bad != nil {
+			b.notConst("13.4.3", bad, "a type reference in a constant function cannot depend on simulation state")
+		}
+	}
+	if tr, ok := x.(*BTypeRef); ok {
+		return &BTypeRef{exprInfo{Invalid, e}, tr.T}
+	}
+	t := x.Type()
+	if overWide(t) {
+		t = Invalid // nothing can be declared of a type no value is wide enough for
+	}
+	return &BTypeRef{exprInfo{Invalid, e}, t}
 }
 
 // bindOperands binds the operands of an expression that has no value of a type

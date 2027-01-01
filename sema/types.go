@@ -1138,7 +1138,9 @@ func matchesIn(a, b Type, m *matching) bool {
 			(!a.HasRange || a.Range == b.Range)
 	case *Real:
 		b, ok := b.(*Real)
-		return ok && a.Kind == b.Kind
+		// LRM 6.12 makes realtime synonymous with real. Preserve the
+		// spelling for Identical because $typename can distinguish them.
+		return ok && (a.Kind == b.Kind || !m.exact && a.Bits() == b.Bits())
 	case *PackedArray:
 		b, ok := b.(*PackedArray)
 		return ok && a.Range == b.Range && matchesIn(a.Elem, b.Elem, m)

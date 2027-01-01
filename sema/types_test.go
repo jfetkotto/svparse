@@ -470,3 +470,11 @@ func TestUnfinishedRangeHasNoSize(t *testing.T) {
 		t.Errorf("a size of 0: %v", ds)
 	}
 }
+
+// Synonyms match (LRM 6.12), but reusing a cached $typename result could
+// lose the distinction in spelling.
+func TestRealTimeMatchesReal(t *testing.T) {
+	if !Matches(typeReal, typeRealt) || Identical(typeReal, typeRealt) || Matches(typeShortr, typeRealt) {
+		t.Fatal("expected real and realtime to match only for type comparison")
+	}
+}

@@ -91,6 +91,9 @@ type binder struct {
 	scope *Scope
 	set   diag.Set
 	env   *Env
+	// caseLocal is the constant function while binding type case operands.
+	// Nested type() operands must see the same restriction (LRM 13.4.3).
+	caseLocal *Scope
 	// methodDefault is set only when checking a method localparam for
 	// constancy. A name its specialization cannot bind may be inherited
 	// through a type parameter (LRM 8.25). See CheckDeclaration.

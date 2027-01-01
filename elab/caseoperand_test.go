@@ -673,3 +673,41 @@ endmodule`
 		}
 	}
 }
+
+// A constant function may name its own variables and parameters in type(),
+// but no outside variable, even in a skipped label (LRM 6.23, 13.4.3).
+func TestTypeCaseFunctionOperands(t *testing.T) {
+	const src = `package p; int v; localparam int P = 1; endpackage
+module top;
+  int v;
+  function automatic int get();
+    int arr[2];
+    %s
+    case (type(%s))
+      type(int): return 7;
+      type(%s): return 8;
+      default: return 9;
+    endcase
+  endfunction
+  localparam int X = get();
+  if (X != 7) $error("wrong result");
+endmodule`
+	for _, tc := range []struct{ decl, subject, label, clause string }{
+		{"", "v", "int", "13.4.3"},
+		{"", "int", "p::v", "13.4.3"},
+		{"", "int", "type(v)", "13.4.3"},
+		{"", "int", "$bits(type(v))", "13.4.3"},
+		{"", "type(p::v)", "int", "13.4.3"},
+		{"int v;", "type(v)", "$bits(type(v))", ""},
+		{"", "type(p::P)", "$bits(type(arr[0]))", ""},
+		{"", "int", "arr + 1", "11.3"},
+		{"", "int", "arr[0] + 1", ""},
+		{"int v;", "v", "p::P", ""},
+		{"typedef int my_t;", "my_t", "arr[0]", ""},
+	} {
+		_, ds := elaborate(t, fmt.Sprintf(src, tc.decl, tc.subject, tc.label), Options{})
+		if tc.clause == "" && len(ds) != 0 || tc.clause != "" && (len(ds) != 1 || ds[0].Clause != tc.clause) {
+			t.Errorf("%+v: diagnostics %v", tc, ds)
+		}
+	}
+}

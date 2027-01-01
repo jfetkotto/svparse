@@ -394,6 +394,17 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		if n.Kind == "expect" && ctx.sub != nil && ctx.sub.kind == "function" {
 			c.errorf(diag.CodeInvalidExpression, "16.17", n.Pos(), "expect blocks, so it is allowed in a task and not in a function")
 		}
+	case *ast.Case:
+		if n.Kind == "case" && !n.Inside && !n.Matches {
+			byType := caseTypeRef(n.Subject)
+			for i := range n.Items {
+				for _, e := range n.Items[i].Exprs {
+					if e != nil && caseTypeRef(e) != byType {
+						c.errorf(diag.CodeInvalidExpression, "6.23", e.Pos(), mixedTypeCase)
+					}
+				}
+			}
+		}
 	case *ast.RandCase:
 		for i := range n.Items {
 			if x, _ := c.m.Query(ctx.scope, n.Items[i].Weight); x != nil && ctx.scope != nil && IsReal(x.Type()) {
