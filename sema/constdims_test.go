@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -249,5 +250,66 @@ func TestTypeOperatorProperty(t *testing.T) {
 	m, _ := model(t, "class C; int field; static int shared; endclass module m; C obj; var type(obj.field) a; var type(obj.shared) b; endmodule")
 	if ds := m.CheckNames(); len(ds) != 1 || ds[0].Code != diag.CodeInvalidExpression || ds[0].Clause != "6.23" {
 		t.Errorf("want one dynamic object diagnostic, got %v", ds)
+	}
+}
+
+// Comparisons are constant, but neither operand is evaluated (LRM 6.23).
+func TestTypeComparisonDynamicElement(t *testing.T) {
+	for expr, want := range map[string]int{
+		"type(q[0]) == type(int)":               1,
+		"type(int) !== type((q[0]))":            1,
+		"type(q[0] + int'(1)) != type(int)":     1,
+		"type($bits(type(q[0]))) === type(int)": 1,
+		"type(q[0]) == type(q[1])":              2,
+		"type(q) == type(q)":                    0,
+		"type(fixed[i]) == type(int)":           0,
+	} {
+		for _, context := range []string{
+			"localparam bit P = E;", "wire w = E;", "initial if (E) begin : g end", "if (E) begin : g end",
+		} {
+			stmt := strings.Replace(context, "E", expr, 1)
+			m, _ := model(t, "module m; int i, q[], fixed[2]; "+stmt+" endmodule")
+			ds := m.CheckNames()
+			if len(ds) != want {
+				t.Errorf("%s: want %d errors, got %v", stmt, want, ds)
+			}
+			for _, d := range ds {
+				if d.Code != diag.CodeInvalidExpression || d.Clause != "6.23" {
+					t.Errorf("%s: unexpected diagnostic %v", stmt, d)
+				}
+			}
+		}
+	}
+}
+
+// The iterator shadows an outer array only inside the with clause (LRM 7.12, 6.23).
+func TestTypeComparisonIterator(t *testing.T) {
+	for call, want := range map[string]int{
+		"a.find with (type(item[0]) == type(bit))":              0,
+		"a.find(q) with (type(q[0]) == type(bit))":              0,
+		"a.find with (type(q[0]) == type(int))":                 1,
+		"rows.find_index(row) with (type(row[0]) == type(int))": 1,
+	} {
+		m, _ := model(t, "module m; int item[], q[], a[3], rows[2][], b[$]; initial b = "+call+"; endmodule")
+		if ds := m.CheckNames(); len(ds) != want || len(ds) > 0 && ds[0].Clause != "6.23" {
+			t.Errorf("%s: want %d errors, got %v", call, want, ds)
+		}
+	}
+}
+
+// A member selection still contains the type operands in its receiver
+// (LRM 6.23), even through a chain of member and index selections.
+func TestTypeComparisonReceiver(t *testing.T) {
+	for dims, want := range map[string]int{"[]": 1, "[2]": 0} {
+		m, _ := model(t, "module m; int q"+dims+`;
+			typedef struct packed { bit x; } S;
+			typedef struct packed { S [1:0] a; } R;
+			function R f(bit y); return '{a: {2{y}}}; endfunction
+			if (f(type(q[0]) == type(int)).a[0].x) begin : yes int good; end
+		endmodule`)
+		ds := m.CheckNames()
+		if len(ds) != want || len(ds) > 0 && ds[0].Clause != "6.23" {
+			t.Errorf("q%s: want %d errors, got %v", dims, want, ds)
+		}
 	}
 }

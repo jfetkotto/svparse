@@ -501,6 +501,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 		return
 	}
 	c.valueNames(s, e, true)
+	c.checkNestedTypeOperands(s, e)
 	c.inlineConstraints(s, e)
 	c.unsizedConcats(e)
 	c.partSelectBounds(s, e)
@@ -1815,15 +1816,42 @@ func within(s *Scope, sym *Symbol, fn *ast.Function) bool {
 	return false
 }
 
+// checkNestedTypeOperands follows type references throughout an expression
+// (LRM 6.23), including call receivers that valueNames skips when checking
+// a member access. A with clause alone sees the iterator (LRM 7.12).
+func (c *nameChecker) checkNestedTypeOperands(s *Scope, e ast.Expr) {
+	if c.suppress > 0 || e == nil {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.TypeRef:
+			c.checkDynamicElement(s, x)
+		case *ast.ConstraintBlock:
+			return false // inlineConstraints walks these in their own scope
+		case *ast.Call:
+			if x.With != nil && x.Constraints == nil {
+				c.checkNestedTypeOperands(s, x.Func)
+				inner := c.m.within(s, x)
+				bound, _ := c.m.Query(s, x)
+				if call, ok := bound.(*BCall); ok && call.Iter != nil {
+					inner = call.Iter.Scope
+				}
+				c.checkNestedTypeOperands(inner, x.With)
+				return false
+			}
+		}
+		return true
+	})
+}
+
 // checkTypeOperand checks the references in type(...) without evaluating
 // the operand or reading the selected element (LRM 6.23).
 func (c *nameChecker) checkTypeOperand(s *Scope, t *ast.TypeRef) {
 	if s == nil || c.suppress > 0 || t.X == nil {
 		return
 	}
-	if e, _ := c.m.Query(s, t.X); referencesDynamicElement(e) {
-		c.set.Add(dynamicElementError(t))
-	}
+	c.checkDynamicElement(s, t)
 	ast.Inspect(t.X, func(x ast.Node) bool {
 		ms, ok := x.(*ast.MemberSelect)
 		if !ok {
@@ -1860,6 +1888,15 @@ func (c *nameChecker) checkTypeOperand(s *Scope, t *ast.TypeRef) {
 		}
 		return true
 	})
+}
+
+func (c *nameChecker) checkDynamicElement(s *Scope, t *ast.TypeRef) {
+	if s == nil || t.X == nil {
+		return
+	}
+	if e, _ := c.m.Query(s, t.X); referencesDynamicElement(e) {
+		c.set.Add(dynamicElementError(t))
+	}
 }
 
 func dynamicElementError(t *ast.TypeRef) diag.Diagnostic {

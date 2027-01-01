@@ -97,3 +97,93 @@ module top; %s endmodule`
 		}
 	}
 }
+
+// A comparison in a generate header belongs to the enclosing instance.
+// Only the supplied dynamic array has an illegal element reference (LRM 6.23).
+func TestTypeComparisonDynamicOverride(t *testing.T) {
+	for _, item := range []string{
+		"if (E) begin : g end",
+		"case (E) 1: begin : g end endcase",
+		"case (type(q[0])) type(int): begin : g end endcase",
+		"for (genvar i=E; i<2; i++) begin : g end",
+		"for (genvar i=0; i<1 && E; i++) begin : g end",
+		"for (genvar i=0; i<1; i=i+(E ? 1:2)) begin : g end",
+		"localparam bit P = E;",
+		"wire w; assign w = E;",
+		"bit v; initial v = E;",
+		"initial if (1) ; else if (E) ;",
+	} {
+		body := strings.ReplaceAll(item, "E", "(type(q[0]) == type(int))")
+		for _, tc := range []struct {
+			def, actual string
+			want        int
+		}{{"F", "D", 1}, {"D", "F", 0}} {
+			src := "typedef int D[]; typedef int F[2]; module m #(type T=" + tc.def + "); T q; " +
+				"localparam bit Whole = type(q) == type(T); " + body +
+				" endmodule module top; m #(" + tc.actual + ") u(); endmodule"
+			_, ds := elaborate(t, src, Options{CheckAssignments: true})
+			if len(ds) != tc.want || len(ds) > 0 && (ds[0].Clause != "6.23" || !strings.Contains(ds[0].Message, "dynamic object")) {
+				t.Errorf("%s with %s: want %d dynamic element errors, got %v", body, tc.actual, tc.want, ds)
+			}
+		}
+	}
+}
+
+// An array method's iterator can hide a dynamic array or itself be
+// dynamic after specialization (LRM 7.12, 6.23).
+func TestTypeComparisonIteratorOverride(t *testing.T) {
+	for _, tc := range []struct {
+		call    string
+		dynamic bool
+	}{
+		{"fixed.sum(q) with (type(q[0]) == type(bit))", false},
+		{"fixed.sum with (type(item[0]) == type(bit))", false},
+		{"fixed.sum with (type(q[0]) == type(int))", true},
+		{"a.sum with (type(item[0]) == type(int))", true},
+		{"a.sum(row) with (fixed.sum(x) with (type(row[0]) == type(int)))", true},
+		{"a.sum(row) with (fixed.sum(row) with (type(row[0]) == type(bit)))", false},
+	} {
+		for _, context := range []string{
+			"if (type(E) == type(bit)) begin : g end",
+			"initial if (0) begin if (type(E) == type(bit)) ; end",
+			"initial b = E;",
+		} {
+			body := strings.Replace(context, "E", tc.call, 1)
+			if context == "initial b = E;" {
+				body = strings.Replace(body, ".sum", ".find_index", 1)
+			}
+			for _, actual := range []string{"D", "F"} {
+				src := "typedef int F[2]; typedef int D[]; module m #(type T=F); " +
+					"T item, q, a[3]; int fixed[2], b[$]; " + body +
+					" endmodule module top; m #(" + actual + ") u(); endmodule"
+				_, ds := elaborate(t, src, Options{CheckAssignments: true})
+				want := 0
+				if tc.dynamic && actual == "D" {
+					want = 1
+				}
+				if len(ds) != want || len(ds) > 0 && ds[0].Clause != "6.23" {
+					t.Errorf("%s with %s: want %d dynamic element errors, got %v", body, actual, want, ds)
+				}
+			}
+		}
+	}
+}
+
+// The actual array type also matters inside the receiver of a member
+// selection, where the outer expression is a bit (LRM 6.23).
+func TestTypeComparisonReceiverOverride(t *testing.T) {
+	for actual, want := range map[string]int{"D": 1, "F": 0} {
+		src := `typedef int D[]; typedef int F[2];
+		module m #(type T=F);
+			T q;
+			typedef struct packed { bit x; } S;
+			function S f(bit y); return '{y}; endfunction
+			initial if (f(type(q[0]) == type(int)).x) ;
+		endmodule
+		module top; m #(` + actual + `) u(); endmodule`
+		_, ds := elaborate(t, src, Options{CheckAssignments: true})
+		if len(ds) != want || len(ds) > 0 && ds[0].Clause != "6.23" {
+			t.Errorf("%s: want %d errors, got %v", actual, want, ds)
+		}
+	}
+}
