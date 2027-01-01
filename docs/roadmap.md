@@ -707,6 +707,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/enum-merge-in-binary-operators`: preserve x bits from a
       two-state enum conditional in binary operands and intermediate
       results (LRM 11.3.4, 11.4.11).
+- [x] `bugfix/enum-merge-in-unary-operators`: preserve x bits from a
+      two-state enum conditional in unary operands and results, including
+      logical and reduction results (LRM 11.3.4, 11.4.11).
 - [ ] `bugfix/size-cast-by-a-variable`: a cast size that is not constant is
       accepted: `k'(a + a)` with `int k`, or with k an argument of the function
       it is in (LRM 6.24.1). slang reports both. Already so on devel.

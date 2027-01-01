@@ -203,6 +203,35 @@ localparam bits_t P = (1'bx ? A : B) | bit'(1);
 	}
 }
 
+func TestEnumMergeInUnaryOperators(t *testing.T) {
+	m, s := ctxScope(t, `
+typedef enum bit [3:0] {A = 10, B = 9, Z = 0, O = 1} E;
+typedef enum bit signed [3:0] {N = -2, M = -1} S;
+typedef bit [3:0] bits_t;
+localparam bits_t P = ~(1'bx ? A : B);
+`)
+	for _, c := range []struct{ expr, want string }{
+		{"+(1'bx ? A : B)", "4'b10xx"},
+		{"-(1'bx ? A : B)", "4'bxxxx"},
+		{"~((1'bx ? A : B) | bit'(1))", "4'b01x0"},
+		{"(~(1'bx ? A : B)) | bit'(1)", "4'b01x1"},
+		{"!(1'bx ? Z : O)", "1'bx"},
+		{"|(1'bx ? Z : O)", "1'bx"},
+		{"&(1'bx ? N : M)", "1'bx"},
+		{"^(1'bx ? A : B)", "1'bx"},
+		{"~&(1'bx ? A : B)", "1'b1"},
+		{"~(1'bx ? N : M) | byte'(0)", "8'sb0000000x"},
+		{"~(1'bx ? N : M) | unsigned'(byte'(0))", "8'b1111000x"},
+		{"P", "4'h4"},
+		{"bits_t'(~(1'bx ? A : B))", "4'h4"},
+	} {
+		got := mustEval(t, m, s, c.expr)
+		if got.Kind != ConstInt || got.Int.String() != c.want {
+			t.Errorf("%s = %v, want %s", c.expr, got, c.want)
+		}
+	}
+}
+
 func TestShortrealPrecision(t *testing.T) {
 	m, s := ctxScope(t, `
 localparam shortreal P = 16777217.0;

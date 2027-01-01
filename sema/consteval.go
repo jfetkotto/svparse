@@ -724,7 +724,7 @@ func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 		return b.widen(be.Source(), c, be.Type())
 	}
 	switch be.(type) {
-	case *BCond, *BConcat, *BReplicate, *BBinary:
+	case *BCond, *BConcat, *BReplicate, *BBinary, *BUnary:
 		return b.convMerged(c, be.Type()), true
 	}
 	return b.conv(c, be.Type()), true
@@ -1256,7 +1256,7 @@ func (b *binder) evalUnary(n *BUnary) (Const, bool) {
 		if overWide(n.typ) {
 			return b.wideUnary(n, x)
 		}
-		v = b.conv(x, n.typ).Int
+		v = b.convMerged(x, n.typ).Int
 	}
 	if v = unaryOp(n.Op, v); v.Valid() {
 		return intConst(v), true
