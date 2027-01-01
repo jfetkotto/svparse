@@ -959,7 +959,11 @@ func (in *Instance) QueryCaseItem(sc *Scope, s *ast.Case) (item int, known, runs
 			srcs[i] = exprs[i].src
 		}
 		var i int
-		if i, known = b.evalCase(s.Subject, srcs, false); i >= 0 {
+		if i, known = b.evalCase(s.Subject, srcs, false); !known && caseTypeRef(s.Subject) {
+			// A missing type parameter cannot be supplied by running
+			// the design. Type comparisons are constant (LRM 6.23).
+			return -1, false, false
+		} else if i >= 0 {
 			item = exprs[i].item
 		} else {
 			item = -1

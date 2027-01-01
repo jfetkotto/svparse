@@ -216,6 +216,7 @@ func TestTypeCaseQueries(t *testing.T) {
 	}{
 		{"(type(v))", "type(int)", "type(bit signed [7:0])", 1, 1, true},
 		{"type(v)", "type(byte)", "type(v)", 0, 1, true},
+		{"type(v)", "type(v)", "type(T)", 0, 1, true},
 		{"type(v)", "type(int)", "type(bit signed [0:7])", -1, 0, true},
 		{"type(T)", "type(T)", "type(int)", -1, -1, false},
 		{"type(v)", "type(T)", "type(v)", -1, -1, false},
@@ -228,12 +229,16 @@ func TestTypeCaseQueries(t *testing.T) {
 		if i, ok := in.QueryCase(sc, subject, labels); i != tc.index || ok != tc.known {
 			t.Errorf("%+v: QueryCase gave %d, %t", tc, i, ok)
 		}
-		if i, ok, runs := in.QueryCaseItem(sc, cs); i != tc.item || ok != tc.known || ok && runs {
+		if i, ok, runs := in.QueryCaseItem(sc, cs); i != tc.item || ok != tc.known || runs {
 			t.Errorf("%+v: QueryCaseItem gave %d, %t, %t", tc, i, ok, runs)
 		}
 		if w, _, vs := in.QueryCaseValues(sc, cs); w != 0 || vs != nil {
 			t.Errorf("%+v: unexpected bit coverage %d, %v", tc, w, vs)
 		}
+	}
+	cs := &ast.Case{Kind: "case", Subject: parseExprText(t, "v"), Items: []ast.CaseItem{{Exprs: []ast.Expr{parseExprText(t, "1")}}}}
+	if i, known, runs := in.QueryCaseItem(sc, cs); i != -1 || known || !runs {
+		t.Errorf("runtime case gave %d, %t, %t", i, known, runs)
 	}
 }
 
