@@ -1638,6 +1638,17 @@ func unify(a, b Type) Type {
 	return Invalid
 }
 
+// arithmeticResult keeps shortreal precision for arithmetic and conditional
+// results with an integral operand (LRM 11.3.1, 11.4.11). Comparisons
+// use unify directly because their result is always one bit (LRM 11.8.2).
+func arithmeticResult(a, b Type) Type {
+	u := unify(a, b)
+	if u == typeReal && (Matches(a, typeShortr) && IsIntegral(b) || Matches(b, typeShortr) && IsIntegral(a)) {
+		return typeShortr
+	}
+	return u
+}
+
 func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 	var x, y BoundExpr
 	switch {
@@ -1692,8 +1703,11 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		}
 	}
 	switch {
-	case arithOps[e.Op]:
-		u := unify(xt, yt)
+	case e.Op == "**" && (IsReal(xt) || IsReal(yt)), arithOps[e.Op]:
+		// Floating power follows the arithmetic result rules (LRM 11.3.1,
+		// 11.4.3). Its exponent remains self-determined because propagate
+		// stops at a floating context (LRM 11.8.2).
+		u := arithmeticResult(xt, yt)
 		if u == String {
 			u = Invalid // strings have no arithmetic
 		}
@@ -1911,7 +1925,7 @@ func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
 	if c == nil || t == nil || f == nil {
 		return bad(e)
 	}
-	u := unify(t.Type(), f.Type())
+	u := arithmeticResult(t.Type(), f.Type())
 	if _, ok := Resolve(t.Type()).(*Enum); ok && Matches(t.Type(), f.Type()) {
 		u = t.Type() // both branches are the same enum: the result is that enum (LRM 6.19.3)
 	}
@@ -1919,10 +1933,6 @@ func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
 	tc, tok := tt.(*Class)
 	fc, fok := ft.(*Class)
 	switch {
-	case Matches(tt, typeShortr) && IsIntegral(ft), Matches(ft, typeShortr) && IsIntegral(tt):
-		// LRM 11.4.11 casts the integral arm to shortreal, so the selected
-		// value rounds before any conversion to a wider assignment target.
-		u = typeShortr
 	case !IsInvalid(u):
 	case tok && fok:
 		if c := condClass(t.Type(), f.Type(), tc, fc); c != nil {

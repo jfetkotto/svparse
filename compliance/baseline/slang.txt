@@ -46,6 +46,7 @@ lrm/ch10/10.6.2-force-unpacked-array.sv	false-accept	slang lenient: force takes 
 lrm/ch6/6.7-vectored-without-a-packed-dimension.sv	false-accept	slang lenient: with vectored or scalared there shall be at least one packed dimension (6.7, footnote 16); slang rejects only a net one bit wide
 lrm/ch6/6.7.1-ansi-net-reg.sv	false-accept	6.7.1 expressly forbids reg directly after a net type keyword in a port declaration and gives inout wire reg p as an error
 lrm/ch6/6.7.1-nonansi-net-reg.sv	false-accept	6.7.1 also applies to port declarations in the body, where tri directly precedes reg
+lrm/ch11/11.3.1-shortreal-arithmetic-widening.sv	false-reject	slang widens the addition to real and gives 16777218. The operands determine a shortreal result (11.3.1, 11.8.1), giving 16777216 before assignment.
 lrm/ch11/11.4.11-conditional-shortreal-widening.sv	false-reject	slang preserves 16777217 in a real assignment. The integral arm is cast to shortreal (11.4.11) independently of the assignment target (11.8.1), giving 16777216 before widening.
 lrm/ch11/11.4.11-constant-conditional-with-cond-predicate.sv	false-accept	slang lenient: a constant_expression has no cond_predicate (A.8.3), and constant expressions use the operators of Table 11-1 only (11.2.1)
 lrm/ch11/11.4.11-parameter-override-with-cond-predicate.sv	false-accept	slang lenient: a parameter value must be a constant expression (6.20.2, 11.2.1), which has no cond_predicate (A.8.3), though param_expression is the broader grammar

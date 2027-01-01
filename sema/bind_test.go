@@ -166,6 +166,66 @@ endfunction
 	}
 }
 
+func TestShortrealArithmetic(t *testing.T) {
+	m, s := ctxScope(t, `
+typedef shortreal single;
+localparam single S = 1.0;
+localparam single T = 1.5;
+localparam real R = S + 16777217;
+function automatic real result(input int i);
+	return S + i;
+endfunction
+`)
+	for _, op := range []string{"+", "-", "*", "/", "**"} {
+		for _, tc := range []struct {
+			x, y string
+			want Type
+		}{
+			{"S", "3", typeShortr}, {"3", "S", typeShortr},
+			{"S", "T", typeShortr}, {"S", "3.0", typeReal},
+			{"3.0", "S", typeReal}, {"S", "realtime'(3)", typeReal},
+		} {
+			expr := tc.x + op + tc.y
+			be, ds := m.Bind(s, parseExprText(t, expr))
+			n, ok := be.(*BBinary)
+			if len(ds) != 0 || !ok || !Matches(n.Type(), tc.want) || !Matches(n.OperandType, tc.want) {
+				t.Errorf("%s bound as %v with %v, want %v", expr, be, ds, tc.want)
+			}
+		}
+	}
+	for expr, want := range map[string]float64{
+		"S + 16777217":             16777216,
+		"16777217 + S":             16777216,
+		"S - 16777217":             -16777215,
+		"16777217 - S":             16777215,
+		"T * 16777217":             25165824,
+		"16777217 * T":             25165824,
+		"S / 3":                    0.3333333432674408,
+		"16777217 / S":             16777216,
+		"S ** {150000{8'h41}}":     1,
+		"S + shortreal'(16777216)": 16777216,
+		"T ** 3":                   3.375,
+		"3 ** T":                   5.196152210235596,
+		"16777217 ** S":            16777216,
+		"T ** (3/2)":               1.5,
+		"3 ** 0.5":                 math.Sqrt(3),
+		"T ** 0.5":                 math.Sqrt(1.5),
+		"S + 16777217.0":           16777218,
+		"S + (7/2)":                4,
+		"S + 8'b1xz1":              10,
+		"S + 64'h1000001000000001": 0x1.000002p60,
+		"S + 16777217 - 16777216":  0,
+		"real'(S + 16777217)":      16777216,
+		"1.0 + (S + 16777217)":     16777217,
+		"R":                        16777216,
+		"result(16777217)":         16777216,
+	} {
+		if got := mustEval(t, m, s, expr); got.Kind != ConstReal || got.Real != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}
+
 func TestConditionalShortreal(t *testing.T) {
 	m, s := ctxScope(t, `
 typedef shortreal single;
