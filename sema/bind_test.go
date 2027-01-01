@@ -264,7 +264,7 @@ endfunction
 	}
 }
 
-func TestConditionalShortreal(t *testing.T) {
+func TestConditionalRealAndShortreal(t *testing.T) {
 	m, s := ctxScope(t, `
 typedef shortreal single;
 localparam single S = 1.5;
@@ -288,16 +288,24 @@ endfunction
 		}
 	}
 	for expr, want := range map[string]float64{
-		"1'bx ? shortreal'(16777216) : 16777217": 16777216,
-		"1'bz ? 1 : S":                           0,
-		"0 ? S : 16777217":                       16777216,
-		"1 ? -16777217 : S":                      -16777216,
-		"1 ? S : 16777217":                       1.5,
-		"0 ? 16777217 : S":                       1.5,
-		"1 ? 16777217.0 : S":                     16777217,
-		"real'(0 ? S : 16777217)":                16777216,
-		"1 ? (0 ? S : 16777217) : 1.0":           16777216,
-		"result(0)":                              16777216,
+		"1'bx ? 1.0 : 2.0":                         0,
+		"1'bz ? 2 : 1.0":                           0,
+		"1'bx ? 1.5 : 1.5":                         1.5,
+		"1'bz ? -2.0 : -2":                         -2,
+		"1'bx ? S : 1.5":                           1.5,
+		"1'bz ? shortreal'(16777217) : 16777217.0": 0,
+		"1 ? 1.0 : 2.0":                            1,
+		"0 ? 1.0 : 2.0":                            2,
+		"1'bx ? shortreal'(16777216) : 16777217":   16777216,
+		"1'bz ? 1 : S":                             0,
+		"0 ? S : 16777217":                         16777216,
+		"1 ? -16777217 : S":                        -16777216,
+		"1 ? S : 16777217":                         1.5,
+		"0 ? 16777217 : S":                         1.5,
+		"1 ? 16777217.0 : S":                       16777217,
+		"real'(0 ? S : 16777217)":                  16777216,
+		"1 ? (0 ? S : 16777217) : 1.0":             16777216,
+		"result(0)":                                16777216,
 	} {
 		if got := mustEval(t, m, s, expr); got.Kind != ConstReal || got.Real != want {
 			t.Errorf("%s = %v, want %v", expr, got, want)
