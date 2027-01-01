@@ -1719,6 +1719,11 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		// 11.4.3). Its exponent remains self-determined because propagate
 		// stops at a floating context (LRM 11.8.2).
 		u := arithmeticResult(xt, yt)
+		// Even two-state operands can give an all-x quotient or remainder
+		// when the divisor is zero (LRM 11.3.4, 11.4.3).
+		if (e.Op == "/" || e.Op == "%") && IsIntegral(u) && !IsFourState(u) {
+			u = intT(widthOf(u), IsSigned(u), true)
+		}
 		if u == String {
 			u = Invalid // strings have no arithmetic
 		}
