@@ -532,11 +532,29 @@ func caseMatch(kind string, x, y *Const) (match, known bool) {
 	return true, true
 }
 
+// varyingSize reports the clause that prevents a skipped size query from
+// being constant. A fixed dimension cannot make a dynamic argument legal
+// (LRM 20.7), even though no value is needed to answer that dimension.
+func (b *binder) varyingSize(n *BCall) string {
+	if !sizeQueries[n.Name] || n.Args[0] == nil {
+		return ""
+	}
+	t := b.argType(n)
+	if n.Name == "$bits" {
+		if variesInSize(t, 0, &typeMemo[Type, bool]{}) {
+			return "20.6.2"
+		}
+	} else if dynamicArrayQueryType(t) || referencesDynamicElement(n.Args[0]) {
+		return "20.7"
+	}
+	return ""
+}
+
 // varyingItem checks references without evaluating an item that might never
 // be reached (LRM 12.5). Every generate item must be constant (LRM A.4.2,
 // 11.2.1). In a constant function, variables must be local (LRM 13.4.3).
-func (c *boundCase) varyingItem(local *Scope) ast.Expr {
-	var bad ast.Expr
+func (b *binder) varyingItem(item BoundExpr, local *Scope) (bad ast.Expr, clause string) {
+	clause = "11.2.1"
 	var visit func(BoundExpr) bool
 	visit = func(e BoundExpr) bool {
 		if bad != nil {
@@ -560,6 +578,10 @@ func (c *boundCase) varyingItem(local *Scope) ast.Expr {
 			if local == nil {
 				// A type query can use a variable without reading its value.
 				if typeQueries[n.Name] && len(n.Args) > 0 {
+					if rule := b.varyingSize(n); rule != "" {
+						bad, clause = n.src, rule
+						return false
+					}
 					for _, arg := range n.Args[1:] {
 						WalkBound(arg, visit)
 					}
@@ -575,21 +597,15 @@ func (c *boundCase) varyingItem(local *Scope) ast.Expr {
 		}
 		return bad == nil
 	}
-	for i := range c.items {
-		WalkBound(c.items[i].be, visit)
-		if bad != nil {
-			break
-		}
-	}
-	return bad
+	WalkBound(item, visit)
+	return bad, clause
 }
 
 // EvalCase finds the item that a case generate selects (LRM 27.5): the index in
 // items, the case item expressions in the order written, of the first that
 // matches subject, or -1 if none does. All contribute to the comparison type
-// (LRM 12.5), but only those up to the match are evaluated and have
-// their problems reported. ok is false if one of those has no value or cannot be
-// compared.
+// (LRM 12.5), but only those up to the match are evaluated. Later items
+// must still be constant expressions (LRM A.4.2, 11.2.1).
 func (m *Model) EvalCase(s *Scope, subject ast.Expr, items []ast.Expr, env *Env) (match int, ok bool, ds []diag.Diagnostic) {
 	b := m.newBinder(s)
 	b.env, b.tc = env, env.types()
@@ -613,11 +629,18 @@ func (b *binder) evalCase(subject ast.Expr, items []ast.Expr, generate bool) (ma
 	end := b.evaluation()
 	c := b.bindCase(subject, exprs, "case", false)
 	end()
+	// Preserve diagnostics from evaluation. Check the remaining items even
+	// if a bad subject or an earlier item stopped the search.
+	next := 0
 	if generate {
-		if bad := c.varyingItem(nil); bad != nil {
-			b.notConst("11.2.1", bad, "a generate case item must be constant")
-			return -1, false
-		}
+		defer func() {
+			for i := next; i < len(c.items); i++ {
+				if bad, clause := b.varyingItem(c.items[i].be, nil); bad != nil {
+					b.notConst(clause, bad, "a generate case item must be constant")
+					match, ok = -1, false
+				}
+			}
+		}()
 	}
 	// Each is an evaluation of its own, with its own budget.
 	value := func(e *caseExpr) (Const, bool) {
@@ -635,6 +658,7 @@ func (b *binder) evalCase(subject ast.Expr, items []ast.Expr, generate bool) (ma
 		return -1, false
 	}
 	for i := range c.items {
+		next = i + 1
 		y, ok := value(&c.items[i])
 		if !ok || !c.comparable(&c.items[i]) {
 			return -1, false
@@ -663,7 +687,11 @@ func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
 	var c *boundCase
 	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Kind, s.Inside) })
 	if it.sym != nil && s.Kind == "case" && !s.Inside {
-		c.varying = c.varyingItem(it.sym.Child)
+		for i := range c.items {
+			if c.varying, _ = it.b.varyingItem(c.items[i].be, it.sym.Child); c.varying != nil {
+				break
+			}
+		}
 	}
 	keep(it.b, tc, boundCases, s, c)
 	return c
