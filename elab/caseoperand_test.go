@@ -506,13 +506,13 @@ module top; m #(3) a(); m #(4) b(); m #(5) c(); localparam int X = C#(3)::f(), Y
 	}
 }
 
-// Of the items after the one that matches only the type counts: nothing in them
-// is evaluated or reported (LRM 12.5). One whose type is not known leaves no
+// Later items contribute their types without being evaluated (LRM 12.5), but
+// still cannot name a nonlocal variable (LRM 13.4.3). An unknown type leaves no
 // value where that could decide, and one that is real leaves the integral
 // expressions their own types.
 func TestCaseItemsAfterTheMatch(t *testing.T) {
 	for _, c := range []struct{ arg, items, want, codes string }{
-		{"a", "4'd1: return 1; v: return 2;", "1", "[]"},
+		{"a", "4'd1: return 1; v: return 2;", "", "[not-constant]"},
 		{"a", "4'd1: return 1; nosuch: return 2;", "1", "[]"},
 		{"a", "4'd1: return 1; 0'(a): return 2;", "1", "[]"},
 		{"a", "4'd1: return 1; g(): return 2;", "1", "[]"},
@@ -625,4 +625,51 @@ func TestInsideRangeIsItsComparisons(t *testing.T) {
 		t.Errorf("the ranges decide little: %v", outcomes)
 	}
 	t.Logf("%d ranges, %d wrong: %v", len(want), failed, outcomes)
+}
+
+// A skipped call must be eligible in a constant function (LRM 13.4.3)
+// without being executed or suppressing earlier diagnostics (LRM 12.5).
+func TestCaseCallsAfterMatch(t *testing.T) {
+	for _, tc := range []struct{ subject, first, later, want string }{
+		{"$time", "1", "state_var", "[11.2.1 13.4.3]"},
+		{"r", "$time", "state_var", "[11.2.1 13.4.3]"},
+		{"r", "1.0", "g()", "[13.4.3]"},
+		{"r", "1.0", "wrapper()", "[13.4.3]"},
+		{"r", "1.0", "package_read()", "[13.4.3]"},
+		{"r", "1.0", "package_call()", "[13.4.3]"},
+		{"r", "1.0", "p::read_z()", "[13.4.3]"},
+		{"r", "1.0", "package_param(), p::read_p()", "[]"},
+		{"r", "1.0", `$fopen("file")`, "[13.4.3]"},
+		{"r", "1.0", "legal(1), recurse(1)", "[]"},
+	} {
+		src := `package p;
+  int z;
+  localparam int P = 4;
+  function automatic int read_z(); return z; endfunction
+  function automatic int read_p(); return P; endfunction
+endpackage
+module top;
+  int state_var;
+  function automatic int package_read(); return p::z; endfunction
+  function automatic int package_call(); return p::read_z(); endfunction
+  function automatic int package_param(); return p::P; endfunction
+  localparam int P = 2;
+  function automatic int g(); return state_var; endfunction
+  function automatic int wrapper(); return g(); endfunction
+  function automatic int legal(int x); int state_var = x; return state_var + P; endfunction
+  function automatic int recurse(int x); return recurse(x); endfunction
+  function automatic int f(input real r);
+    case (` + tc.subject + `)
+      ` + tc.first + `: return 7;
+      ` + tc.later + `: return 9;
+      default: return 3;
+    endcase
+  endfunction
+  localparam int V = f(1);
+endmodule`
+		d, ds := elaborate(t, src, Options{})
+		if fmt.Sprint(clauses(ds)) != tc.want || tc.want == "[]" && paramStr(d.Tops[0], "V") != "32'sh00000007" {
+			t.Errorf("%+v: diagnostics %v, V = %s", tc, ds, paramStr(d.Tops[0], "V"))
+		}
+	}
 }

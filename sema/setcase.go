@@ -287,18 +287,24 @@ func (b *binder) compareIn(at ast.Expr, f func(x, y svint.Value) svint.Value, x 
 // as the type they are compared in rests on every one of them. It is not
 // changed once made.
 type boundCase struct {
-	subj  caseExpr
-	items []caseExpr
+	subj    caseExpr
+	items   []caseExpr
+	varying []varyingLabel // forbidden references in a constant function
 	// typ is the type all are worked out in, of those whose type is known
-	// and integral; all says that is every one (see caseType).
+	// and numeric; all says that is every one (see caseType).
 	typ   Type
 	all   bool
-	width int // of typ, if it has a value of that many bits
+	width int // of typ, if it fits an integral value
 	// types are those of each item of a "case ... inside", and left and
 	// several what leftIn gives for them.
 	types   []memberTypes
 	left    BoundExpr
 	several bool
+}
+
+type varyingLabel struct {
+	index int
+	at    ast.Expr
 }
 
 // caseExpr is an expression of a case.
@@ -320,7 +326,7 @@ type caseExpr struct {
 // bindCase binds subject and the expressions of items, which have src and item
 // set, for a case or, if inside is set, a "case ... inside". If the subject has
 // no value the items are not bound: there is nothing to compare them with.
-func (b *binder) bindCase(subject ast.Expr, items []caseExpr, inside bool) *boundCase {
+func (b *binder) bindCase(subject ast.Expr, items []caseExpr, kind string, inside bool) *boundCase {
 	c := &boundCase{subj: caseExpr{src: subject}, items: items}
 	saved := b.set
 	b.set = diag.Set{}
@@ -361,8 +367,8 @@ func (b *binder) bindCase(subject ast.Expr, items []caseExpr, inside bool) *boun
 		c.left, c.several = leftIn(c.subj.be, c.types)
 		return c
 	}
-	c.typ, c.all = caseType(&c.subj, items)
-	if !overWide(c.typ) {
+	c.typ, c.all = caseType(&c.subj, items, kind)
+	if !IsReal(c.typ) && !overWide(c.typ) {
 		c.width = widthOf(c.typ)
 	}
 	return c
@@ -387,15 +393,13 @@ func (b *binder) bindSetMember(e ast.Expr) BoundExpr {
 
 // caseType is the type that the subject and the items of a case are compared
 // in, and works them out in it: as wide as the widest, those after the one that
-// matches too, and signed only if all are (LRM 12.5). It is of the integral
-// ones, and all is not set if there are others.
-//
-// Beside a real one the integral ones are compared as numbers (LRM 11.8.1), and
-// keep their own types as they do beside any real operand (see propagate). The
-// type then holds the value of each, whatever its sign.
-func caseType(subj *caseExpr, items []caseExpr) (t Type, all bool) {
+// matches too, and signed only if all are (LRM 12.5). With a real operand
+// ordinary case compares in real precision, or shortreal if that is the only
+// floating type. Integral expressions then keep their own width and sign
+// until conversion (LRM 6.12, 11.3.1, 11.8.2).
+func caseType(subj *caseExpr, items []caseExpr, kind string) (t Type, all bool) {
 	w, signed, four, all := 0, true, false, true
-	isReal := false
+	var floating Type
 	each := func(f func(e *caseExpr)) {
 		f(subj)
 		for i := range items {
@@ -404,7 +408,11 @@ func caseType(subj *caseExpr, items []caseExpr) (t Type, all bool) {
 	}
 	each(func(e *caseExpr) {
 		if e.be != nil && IsReal(e.be.Type()) {
-			isReal = true
+			if !Matches(e.be.Type(), typeShortr) {
+				floating = typeReal
+			} else if floating == nil {
+				floating = typeShortr
+			}
 			return
 		}
 		if e.be == nil || !IsIntegral(e.be.Type()) {
@@ -420,10 +428,13 @@ func caseType(subj *caseExpr, items []caseExpr) (t Type, all bool) {
 		e.own, e.width, e.sign = own, takesWidth(e.be), takesSign(e.be)
 		w, signed, four = max(w, own), signed && IsSigned(et), four || IsFourState(et)
 	})
+	if floating != nil && kind == "case" {
+		return floating, all
+	}
 	if w == 0 {
 		return Invalid, false
 	}
-	if isReal {
+	if floating != nil {
 		return intT(w+1, true, four), all
 	}
 	t = intT(w, signed, four)
@@ -460,20 +471,30 @@ func (b *binder) reach(e *caseExpr) {
 // the same width and extend no operand with its sign.
 func (c *boundCase) comparable(e *caseExpr) bool {
 	switch {
-	case c.all:
+	case c.all || c.typ == typeReal:
 		return true
+	case c.typ == typeShortr:
+		// A later real could preserve bits lost in a shortreal conversion.
+		return c.subj.own <= 24 && e.own <= 24
 	case c.subj.width || e.width:
 		return false
 	}
 	return !IsSigned(c.typ) || c.subj.own == e.own && !c.subj.sign && !e.sign
 }
 
-// caseValue gives v, the value of an expression of c, the width and sign that c
-// compares in. It is left as it is if it has that width, where the sign says
-// nothing, or is not integral, or is wide and set up to its top, as conv would
-// take that for the top of a wider unsigned type.
+// caseValue converts v to the comparison type (LRM 11.8.2, 12.5). Integral
+// comparisons can skip conversion at equal widths, or for a wide value set
+// up to its top, which conv would take for the top of a wider unsigned type.
 func (b *binder) caseValue(c *boundCase, v *Const) {
 	switch {
+	case IsReal(c.typ):
+		// Conversion clears individual x and z bits (LRM 6.12.1).
+		if v.Kind == ConstInt && !v.Int.IsKnown() {
+			v.Int = twoState(v.Int)
+		}
+		if v.Kind == ConstInt || v.wide != 0 {
+			*v = b.conv(*v, c.typ)
+		}
 	case v.Kind != ConstInt || IsInvalid(c.typ):
 	case v.wide == 0 && v.Int.Width() == c.width:
 	case v.wide != 0 && !IsSigned(c.typ) && topBit(v.Int) != svint.Bit0:
@@ -488,6 +509,9 @@ func (b *binder) caseValue(c *boundCase, v *Const) {
 // be told apart here.
 func caseMatch(kind string, x, y *Const) (match, known bool) {
 	if kind != "casez" && kind != "casex" {
+		if x.Kind == ConstReal && y.Kind == ConstReal {
+			return x.Real == y.Real, true
+		}
 		if x.Kind == ConstInt && y.Kind == ConstInt && x.wide == 0 && y.wide == 0 {
 			return svint.CaseEq(x.Int, y.Int).Bit(0) == svint.Bit1, true
 		}
@@ -513,16 +537,147 @@ func caseMatch(kind string, x, y *Const) (match, known bool) {
 	return true, true
 }
 
+// varyingSize reports the clause that prevents a skipped size query from
+// being constant. A fixed dimension cannot make a dynamic argument legal
+// (LRM 20.7), even though no value is needed to answer that dimension.
+func (b *binder) varyingSize(n *BCall) string {
+	if !sizeQueries[n.Name] || n.Args[0] == nil {
+		return ""
+	}
+	t := b.argType(n)
+	if n.Name == "$bits" {
+		if variesInSize(t, 0, &typeMemo[Type, bool]{}) {
+			return "20.6.2"
+		}
+	} else if dynamicArrayQueryType(t) || referencesDynamicElement(n.Args[0]) {
+		return "20.7"
+	}
+	return ""
+}
+
+// varyingCaseSystem recognizes system functions outside the constant sets
+// of LRM 11.2.1. In particular a file operation depends on external state.
+func varyingCaseSystem(name string) bool {
+	return len(name) > 1 && name[0] == '$' && !constantFunctions[name] &&
+		!typeQueries[name] && name != "$timeunit" && name != "$timeprecision"
+}
+
+// varyingCaseFunction follows simple return expressions without invoking
+// a skipped function (LRM 12.5, 13.4.3). Follow each wrapper at most once,
+// including when the call graph is recursive. Leave methods whose bindings
+// depend on a class specialization to the interpreter.
+func varyingCaseFunction(fn *Symbol) bool {
+	if fn == nil || fn.Kind != SymFunction {
+		return false
+	}
+	seen := make(map[*Symbol]bool)
+	work := []*Symbol{fn}
+	for len(work) != 0 {
+		f := work[len(work)-1]
+		work = work[:len(work)-1]
+		if seen[f] || f.Child == nil || isMethod(f) {
+			continue
+		}
+		seen[f] = true
+		decl, ok := f.Decl.(*ast.Function)
+		if !ok || len(decl.Stmts) != 1 {
+			continue
+		}
+		ret, ok := decl.Stmts[0].(*ast.Return)
+		if !ok || ret.Value == nil {
+			continue
+		}
+		varying := false
+		ast.Inspect(ret.Value, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.Ident:
+				s := f.Child.valueAt(x.Name, x.Pos(), x)
+				varying = varying || varyingCaseSystem(x.Name) || s != nil && neverConstant(s) && !inScope(s.Scope, f.Child)
+			case *ast.Call:
+				if x.With != nil {
+					return false // its iterator has a scope of its own
+				}
+				if callee := calledByName(f.Child, x); callee != nil {
+					work = append(work, callee)
+				}
+			case *ast.ScopedName:
+				s := scopedSymbol(f.Child, x)
+				if s != nil && s.Scope != nil && s.Scope.Kind == ScopePackage {
+					varying = varying || neverConstant(s)
+				}
+				return false
+			case *ast.TypeRef, *ast.TypeExpr, *ast.PatternItem:
+				return false
+			}
+			return !varying
+		})
+		if varying {
+			return true
+		}
+	}
+	return false
+}
+
+// varyingItem checks references without evaluating an item that might never
+// be reached (LRM 12.5). Every generate item must be constant (LRM A.4.2,
+// 11.2.1). In a constant function, variables must be local (LRM 13.4.3).
+func (b *binder) varyingItem(item BoundExpr, local *Scope) (bad ast.Expr, clause string) {
+	clause = "11.2.1"
+	var visit func(BoundExpr) bool
+	visit = func(e BoundExpr) bool {
+		if bad != nil {
+			return false
+		}
+		switch n := e.(type) {
+		case *BName:
+			s := n.Sym
+			if s == nil || n.mayInherit || !neverConstant(s) || inScope(s.Scope, local) {
+				return false
+			}
+			if _, iter := s.Decl.(*ast.Call); iter && s.Kind == SymLoopVar {
+				return false // an array method's iterator or its index
+			}
+			bad = n.src
+		case *BCall:
+			if varyingCaseSystem(n.Name) || varyingCaseFunction(n.Sym) {
+				bad = n.src
+				return false
+			}
+			if local == nil {
+				// A type query can use a variable without reading its value.
+				if typeQueries[n.Name] && len(n.Args) > 0 {
+					if rule := b.varyingSize(n); rule != "" {
+						bad, clause = n.src, rule
+						return false
+					}
+					for _, arg := range n.Args[1:] {
+						WalkBound(arg, visit)
+					}
+					return false
+				}
+				if n.Recv != nil && n.Sym == nil {
+					if _, ok := Resolve(n.Recv.Type()).(*Enum); ok && (n.Method == "num" || n.Method == "first" || n.Method == "last") {
+						return false
+					}
+				}
+			}
+			WalkBound(n.With, visit)
+		}
+		return bad == nil
+	}
+	WalkBound(item, visit)
+	return bad, clause
+}
+
 // EvalCase finds the item that a case generate selects (LRM 27.5): the index in
 // items, the case item expressions in the order written, of the first that
-// matches subject, or -1 if none does. All are worked out in the width of the
-// longest (LRM 12.5), but only those up to the match are evaluated and have
-// their problems reported. ok is false if one of those has no value or cannot be
-// compared.
+// matches subject, or -1 if none does. All contribute to the comparison type
+// (LRM 12.5), but only those up to the match are evaluated. Later items
+// must still be constant expressions (LRM A.4.2, 11.2.1).
 func (m *Model) EvalCase(s *Scope, subject ast.Expr, items []ast.Expr, env *Env) (match int, ok bool, ds []diag.Diagnostic) {
 	b := m.newBinder(s)
 	b.env, b.tc = env, env.types()
-	match, ok = b.evalCase(subject, items)
+	match, ok = b.evalCase(subject, items, true)
 	return match, ok, b.diags()
 }
 
@@ -531,17 +686,30 @@ func (m *Model) EvalCase(s *Scope, subject ast.Expr, items []ast.Expr, env *Env)
 func (in *Instance) QueryCase(s *Scope, subject ast.Expr, items []ast.Expr) (match int, ok bool) {
 	b := in.binder(s)
 	b.quiet = true
-	return b.evalCase(subject, items)
+	return b.evalCase(subject, items, false)
 }
 
-func (b *binder) evalCase(subject ast.Expr, items []ast.Expr) (match int, ok bool) {
+func (b *binder) evalCase(subject ast.Expr, items []ast.Expr, generate bool) (match int, ok bool) {
 	exprs := make([]caseExpr, len(items))
 	for i, x := range items {
 		exprs[i] = caseExpr{src: x, item: i}
 	}
 	end := b.evaluation()
-	c := b.bindCase(subject, exprs, false)
+	c := b.bindCase(subject, exprs, "case", false)
 	end()
+	// Preserve diagnostics from evaluation. Check the remaining items even
+	// if a bad subject or an earlier item stopped the search.
+	next := 0
+	if generate {
+		defer func() {
+			for i := next; i < len(c.items); i++ {
+				if bad, clause := b.varyingItem(c.items[i].be, nil); bad != nil {
+					b.notConst(clause, bad, "a generate case item must be constant")
+					match, ok = -1, false
+				}
+			}
+		}()
+	}
 	// Each is an evaluation of its own, with its own budget.
 	value := func(e *caseExpr) (Const, bool) {
 		defer b.evaluation()()
@@ -558,6 +726,7 @@ func (b *binder) evalCase(subject ast.Expr, items []ast.Expr) (match int, ok boo
 		return -1, false
 	}
 	for i := range c.items {
+		next = i + 1
 		y, ok := value(&c.items[i])
 		if !ok || !c.comparable(&c.items[i]) {
 			return -1, false
@@ -584,7 +753,14 @@ func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
 		return c
 	}
 	var c *boundCase
-	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Inside) })
+	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Kind, s.Inside) })
+	if it.sym != nil && s.Kind == "case" && !s.Inside {
+		for i := range c.items {
+			if bad, _ := it.b.varyingItem(c.items[i].be, it.sym.Child); bad != nil {
+				c.varying = append(c.varying, varyingLabel{i, bad})
+			}
+		}
+	}
 	keep(it.b, tc, boundCases, s, c)
 	return c
 }
@@ -622,7 +798,7 @@ func (in *Instance) QueryCaseValues(sc *Scope, s *ast.Case) (width int, signed b
 	b := in.binder(sc)
 	b.quiet = true
 	defer b.evaluation()()
-	c := b.bindCase(s.Subject, caseExprs(s), false)
+	c := b.bindCase(s.Subject, caseExprs(s), s.Kind, false)
 	if !c.all || c.width <= 0 || c.width > svint.MaxWidth/max(1, len(c.items)) || len(c.subj.ds) != 0 {
 		return 0, false, nil
 	}
@@ -708,7 +884,7 @@ func (in *Instance) QueryCaseItem(sc *Scope, s *ast.Case) (item int, known, runs
 			srcs[i] = exprs[i].src
 		}
 		var i int
-		if i, known = b.evalCase(s.Subject, srcs); i >= 0 {
+		if i, known = b.evalCase(s.Subject, srcs, false); i >= 0 {
 			item = exprs[i].item
 		} else {
 			item = -1
@@ -716,7 +892,7 @@ func (in *Instance) QueryCaseItem(sc *Scope, s *ast.Case) (item int, known, runs
 	} else {
 		defer b.evaluation()()
 		it := &interp{b: b, vars: map[*Symbol]Const{}, env: b.environment()}
-		item, known = it.selectItem(sc, s, b.bindCase(s.Subject, exprs, s.Inside))
+		item, known = it.selectItem(sc, s, b.bindCase(s.Subject, exprs, s.Kind, s.Inside))
 	}
 	if !known {
 		return -1, false, NeedsRun(b.diags())
@@ -753,7 +929,19 @@ func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
 }
 
 // selectItem is the index of the item of s, bound as c, that matches, or -1.
-func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
+func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (item int, ok bool) {
+	failed := -1
+	if len(c.varying) != 0 {
+		// Preserve errors in the subject and reached items. A label that
+		// failed evaluation already has its own diagnostic.
+		defer func() {
+			for _, v := range c.varying {
+				if v.index != failed {
+					item, ok = -1, it.fail("13.4.3", v.at, "a case item in a constant function cannot depend on simulation state")
+				}
+			}
+		}()
+	}
 	b := it.b
 	defer it.effects(sc)()
 	b.reach(&c.subj)
@@ -797,7 +985,10 @@ func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
 	if !ok {
 		return -1, false
 	}
-	if x.Kind != ConstInt {
+	numeric := func(v Const) bool {
+		return v.Kind == ConstInt || v.Kind == ConstReal && IsReal(c.typ)
+	}
+	if !numeric(x) {
 		return notIntegral(s, "the case subject")
 	}
 	b.caseValue(c, &x)
@@ -809,9 +1000,12 @@ func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
 		}
 		y, ok := b.evalWide(e.be)
 		if !ok {
+			if b.set.Len() != 0 {
+				failed = i
+			}
 			return -1, false
 		}
-		if y.Kind != ConstInt {
+		if !numeric(y) {
 			return notIntegral(e.src, "a case item")
 		}
 		if !c.comparable(e) {
@@ -835,7 +1029,7 @@ func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
 func (c *boundCase) unknown(it *interp) (int, bool) {
 	for i := range c.items {
 		e := &c.items[i]
-		if e.typed() && !IsIntegral(e.be.Type()) && !isTypeParam(Resolve(e.be.Type())) && !unknownType(e.be.Type()) {
+		if e.typed() && !IsIntegral(e.be.Type()) && !IsReal(e.be.Type()) && !isTypeParam(Resolve(e.be.Type())) && !unknownType(e.be.Type()) {
 			return -1, it.fail("12.5", e.src, "a case item is not an integral value")
 		}
 	}

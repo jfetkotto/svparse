@@ -651,12 +651,18 @@ note under it. The history of how v2.0.1 was built is in git.
       `?:` extends both integral branches to the propagated width and signedness
       before merging (LRM 11.4.11, 11.8.2). In an unsigned comparison such as
       `(1'bx ? 1'sb1 : 4'sb0001) == 4'b0001` both branches are 4'b0001.
-- [ ] `feature/constant-case-of-other-types`: a `case` on a real, or with a real
-      item that the search gets to, is refused in a constant function and picks
-      no branch in a generate without a word (LRM 12.5, 27.5), as is a generate
-      `case (type(T))` (LRM 6.23). `inside` with a string or a real operand,
-      which it compares with `==` (LRM 11.4.13), has no value. slang evaluates
-      all of them. For a string see `bugfix/constant-string-index-and-case`.
+- [x] `bugfix/real-case-selection`: compare ordinary `case` operands in
+      real or shortreal precision when the subject or any item is real,
+      in constant functions and generates (LRM 12.5, 27.5).
+- [ ] `bugfix/constant-case-skipped-function-body`: a skipped case item
+      `g()` can still call a function whose local initializer reads a module
+      variable, as in `function automatic int g(); int x = state_var; return x;
+      endfunction`. The check follows simple return expressions only. LRM
+      13.4.3 applies to the entire function. slang also accepts this.
+- [ ] `feature/constant-case-of-other-types`: a generate `case (type(T))`
+      (LRM 6.23) silently picks no branch. `inside` with a string or a real
+      operand, which it compares with `==` (LRM 11.4.13), has no value. slang
+      evaluates both. For a string see `bugfix/constant-string-index-and-case`.
       Already so on devel.
 - [ ] `bugfix/size-cast-of-no-bits`: a size of zero or less written as a literal
       or an expression, `0'(x)` and `(2-2)'(x)`, is not reported (LRM 6.24.1);
