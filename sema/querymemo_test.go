@@ -236,3 +236,17 @@ func TestTypeCaseQueries(t *testing.T) {
 		}
 	}
 }
+
+// A type expression has to bind even when the selector is not known or a
+// previous label already matches (LRM 6.23, 11.3, 12.5).
+func TestTypeCaseLabelDiagnostics(t *testing.T) {
+	m, c := model(t, "module top #(type T = int); int arr[2]; endmodule")
+	sc := defScope(t, m, c, "top")
+	for _, selector := range []string{"type(int)", "type(T)"} {
+		items := []ast.Expr{parseExprText(t, "type(int)"), parseExprText(t, "type(arr + 1)")}
+		i, ok, ds := m.EvalCase(sc, parseExprText(t, selector), items, nil)
+		if ok || i != -1 || len(ds) != 1 || ds[0].Clause != "11.3" {
+			t.Errorf("%s: item %d, known %t, diagnostics %v", selector, i, ok, ds)
+		}
+	}
+}

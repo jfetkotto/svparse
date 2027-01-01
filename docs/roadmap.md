@@ -664,6 +664,14 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `feature/constant-type-case`: select the first matching type in ordinary
       `case (type(T))` in generates, constant functions and queries (LRM 6.23,
       6.22.1, 12.5, 27.5). The synonyms real and realtime match (LRM 6.12).
+- [ ] `bugfix/constant-function-type-reference`: outside type cases, a
+      constant function can still refer to a module variable in
+      `return type(v) == type(int);`. LRM 13.4.3 restricts references even
+      though 6.23 leaves the operand unevaluated. slang also accepts it.
+- [ ] `bugfix/type-of-indexed-int-plus-literal`: with `int a[2];`,
+      `type(a[0] + 1)` matches integer in svparse and int in slang.
+      This affects type equality and type cases (LRM 6.23). Check the
+      self-determined expression type. Already so for equality on devel.
 - [ ] `feature/constant-case-of-other-types`: `inside` with a string or a real
       operand, which it compares with `==` (LRM 11.4.13), has no value. slang
       evaluates both. For a string see `bugfix/constant-string-index-and-case`.
