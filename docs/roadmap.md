@@ -656,10 +656,10 @@ note under it. The history of how v2.0.1 was built is in git.
       in constant functions and generates (LRM 12.5, 27.5).
 - [x] `bugfix/real-case-equality`: reject explicit `===` and `!==` when
       either operand is real, realtime or shortreal (LRM 11.3, Table 11-1).
-- [ ] `bugfix/queue-type-matching`: Matches and Equivalent distinguish
-      queues with different bounds even with the same element type.
-      Check LRM 6.22.1 and 6.22.2 while preserving the distinction for
-      Identical, since a bound can affect what the queue stores.
+- [x] `bugfix/queue-type-matching`: Matches and Equivalent compare queue
+      elements regardless of bounds (LRM 6.22.1 f, 6.22.2 e). Identical
+      still compares bounds at every level because they limit what a
+      queue stores (LRM 7.10.5).
 - [ ] `bugfix/constant-case-skipped-function-body`: a skipped case item
       `g()` can still call a function whose local initializer reads a module
       variable, as in `function automatic int g(); int x = state_var; return x;

@@ -213,7 +213,7 @@ func TestMatches(t *testing.T) {
 		{&UnpackedArray{Elem: tInt, Range: Range{0, 3}}, &UnpackedArray{Elem: tInt, Range: Range{3, 0}}, false},
 		{&DynamicArray{Elem: tInt}, &DynamicArray{Elem: tInt}, true},
 		{&DynamicArray{Elem: tInt}, &DynamicArray{Elem: tByte}, false},
-		{&Queue{Elem: tInt, Bound: -1}, &Queue{Elem: tInt, Bound: 4}, false},
+		{&Queue{Elem: tInt, Bound: -1}, &Queue{Elem: tInt, Bound: 4}, true},
 		{&AssocArray{Elem: tInt}, &AssocArray{Elem: tInt}, true},
 		{&AssocArray{Elem: tInt}, &AssocArray{Elem: tInt, Index: String}, false},
 		{&VirtualInterface{Interface: "b"}, &VirtualInterface{Interface: "b"}, true},
@@ -228,6 +228,31 @@ func TestMatches(t *testing.T) {
 		if got := Matches(c.b, c.a); got != c.want {
 			t.Errorf("Matches(%v, %v) = %v, want %v (symmetry)", c.b, c.a, got, c.want)
 		}
+	}
+}
+
+// A queue limit affects storage (LRM 7.10.5), even inside another
+// queue, but only the elements determine matching and equivalence
+// (LRM 6.22.1 f, 6.22.2 e).
+func TestQueueBounds(t *testing.T) {
+	nested := func(elem Type, bound int) Type {
+		return &Queue{Elem: &Queue{Elem: elem, Bound: bound}, Bound: 3}
+	}
+	a := nested(tByte, 3)
+	b := nested(tByte, -1)
+	if !Matches(a, b) || !Equivalent(a, b) || Identical(a, b) {
+		t.Error("nested queues with different limits should match but remain distinct for caching")
+	}
+	if !Identical(a, nested(tByte, 3)) {
+		t.Error("identical nested queues compared unequal")
+	}
+	c := nested(vec(BaseBit, true, 0, 7), 4)
+	if Matches(a, c) || !Equivalent(a, c) {
+		t.Error("reversed element range should preserve only equivalence")
+	}
+	d := nested(tInt, 4)
+	if Matches(a, d) || Equivalent(a, d) {
+		t.Error("different element widths should rule out matching and equivalence")
 	}
 }
 
@@ -256,7 +281,7 @@ func TestEquivalent(t *testing.T) {
 		{&UnpackedArray{Elem: tInt, Range: Range{0, 3}}, &DynamicArray{Elem: tInt}, false},
 		{&DynamicArray{Elem: tByte}, &DynamicArray{Elem: vec(BaseBit, true, 7, 0)}, true},
 		{&Queue{Elem: tInt, Bound: 3}, &Queue{Elem: tInt, Bound: 3}, true},
-		{&Queue{Elem: tInt, Bound: 3}, &Queue{Elem: tInt, Bound: 4}, false},
+		{&Queue{Elem: tInt, Bound: 3}, &Queue{Elem: tInt, Bound: 4}, true},
 		{&Struct{Members: []Member{{"a", tInt}}}, &Struct{Members: []Member{{"a", tInt}}}, false},
 		{Invalid, tInt, false},
 	}
