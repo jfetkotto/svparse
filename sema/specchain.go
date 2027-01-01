@@ -84,9 +84,6 @@ type specChain struct {
 	outer   *specChain
 	nesting int32 // specBudget.depth of all the questions nested in each other
 	entered int32 // references entered and not left
-	// defaults are the untyped parameters whose default is being bound for its
-	// type (binder.overrideType).
-	defaults []*ast.Parameter
 	// troubles counts the cycles and limits met. An answer found while it
 	// changes is not remembered.
 	troubles int32

@@ -1,6 +1,9 @@
 package elab
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A parameter declared with no type or range takes the type of its final value
 // (LRM 6.20.2): after an override, the override's type, not the default's.
@@ -59,17 +62,27 @@ endmodule`, Options{Tops: []string{"top"}})
 func TestUntypedParameterIsAVector(t *testing.T) {
 	const prelude = `
 typedef struct packed { logic [3:0] a; } s_t;
-module vec #(parameter N = 0) (); localparam int V = N.a; endmodule
-module str #(parameter N = s_t'(0)) (); localparam int V = N.a; endmodule
+module str #(parameter s_t N = s_t'(0)) (); localparam int V = N.a; endmodule
 module sgn #(parameter signed N = '0, parameter unsigned U = 0) ();
   localparam bit NEG = N < 0;
   localparam bit POS = U > 0;
   localparam int B = $bits(N);
 endmodule
 `
-	_, ds := elaborate(t, prelude+"module top; localparam s_t P = 4'h5; vec #(.N(P)) u (); endmodule", Options{Tops: []string{"top"}})
-	if len(ds) == 0 {
-		t.Error("a member of a vector was accepted")
+	for _, tc := range []struct{ def, args string }{
+		{"0", "#(.N(P))"},
+		{"s_t'(0)", ""},
+		{"s_t'(0)", "#(.N(P))"},
+	} {
+		_, ds := elaborate(t, prelude+`
+module vec #(parameter N = `+tc.def+`) (); localparam int V = N.a; endmodule
+module top;
+  localparam s_t P = 4'h5;
+  vec `+tc.args+` u ();
+endmodule`, Options{Tops: []string{"top"}})
+		if len(ds) != 1 || !strings.Contains(ds[0].Message, "only a constant struct has members") {
+			t.Errorf("default %s, arguments %q: expected missing member a, got %v", tc.def, tc.args, ds)
+		}
 	}
 	d := mustElab(t, prelude+`
 module top;
