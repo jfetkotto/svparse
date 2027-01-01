@@ -97,3 +97,34 @@ module top; %s endmodule`
 		}
 	}
 }
+
+// A comparison in a generate header belongs to the enclosing instance.
+// Only the supplied dynamic array has an illegal element reference (LRM 6.23).
+func TestTypeComparisonDynamicOverride(t *testing.T) {
+	for _, item := range []string{
+		"if (E) begin : g end",
+		"case (E) 1: begin : g end endcase",
+		"case (type(q[0])) type(int): begin : g end endcase",
+		"for (genvar i=E; i<2; i++) begin : g end",
+		"for (genvar i=0; i<1 && E; i++) begin : g end",
+		"for (genvar i=0; i<1; i=i+(E ? 1:2)) begin : g end",
+		"localparam bit P = E;",
+		"wire w; assign w = E;",
+		"bit v; initial v = E;",
+		"initial if (1) ; else if (E) ;",
+	} {
+		body := strings.ReplaceAll(item, "E", "(type(q[0]) == type(int))")
+		for _, tc := range []struct {
+			def, actual string
+			want        int
+		}{{"F", "D", 1}, {"D", "F", 0}} {
+			src := "typedef int D[]; typedef int F[2]; module m #(type T=" + tc.def + "); T q; " +
+				"localparam bit Whole = type(q) == type(T); " + body +
+				" endmodule module top; m #(" + tc.actual + ") u(); endmodule"
+			_, ds := elaborate(t, src, Options{CheckAssignments: true})
+			if len(ds) != tc.want || len(ds) > 0 && (ds[0].Clause != "6.23" || !strings.Contains(ds[0].Message, "dynamic object")) {
+				t.Errorf("%s with %s: want %d dynamic element errors, got %v", body, tc.actual, tc.want, ds)
+			}
+		}
+	}
+}

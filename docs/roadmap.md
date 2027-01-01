@@ -17,6 +17,10 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/type-comparison-dynamic-element`: reject a dynamic element
+      in a `type()` comparison, including in generate headers where the
+      instance supplies the array type (LRM 6.23).
+
 - [x] `bugfix/driver-overlap-scaling-test`: check that disjoint writes leave
       no pairs to compare and benchmark the search at 20000 and 80000 writes.
       A pause on a busy machine no longer fails the test.

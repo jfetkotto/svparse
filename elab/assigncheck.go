@@ -187,10 +187,10 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 							c.report(d)
 						}
 						c.sized = append(c.sized, sizedDecl{nc.n.Scope, &cont.Ports[i]})
-						c.aggregates(nc.n.Scope, &cont.Ports[i])
+						c.headerTypes(nc.n.Scope, &cont.Ports[i])
 					}
 					for i := range cont.Params {
-						c.aggregates(nc.n.Scope, &cont.Params[i])
+						c.headerTypes(nc.n.Scope, &cont.Params[i])
 					}
 				}
 				for _, decl := range nc.n.Body() {
@@ -380,6 +380,13 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		}
 	}
 	ast.Inspect(root, func(x ast.Node) bool {
+		switch x.(type) {
+		case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase:
+			c.generateTypeOperands(s, x)
+			return false
+		case *ast.GenerateBlock:
+			return false // elaborated as a node of its own
+		}
 		if x != root {
 			if in, skip := c.e.home(s, x, c.spec, c.specs); skip {
 				return false
@@ -388,24 +395,21 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				return false
 			}
 			if inner, ok := c.e.model.ScopeOf(x); ok && inner != s {
-				switch x.(type) {
-				case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
-					return false
-				}
 				c.walk(inner, x)
 				return false
 			}
 		}
 		if c.untaken {
-			switch x.(type) {
+			switch x := x.(type) {
+			case *ast.TypeRef:
+				// The operand is never evaluated, even on a taken path (LRM 6.23).
+				c.typeOperand(s, x)
 			case *ast.Variable, *ast.Typedef, *ast.Struct, *ast.Union, *ast.Assign, *ast.Foreach:
 				c.values(s, x)
 			}
 			return true
 		}
 		switch x := x.(type) {
-		case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
-			return false // elaborated as nodes of their own
 		case *ast.Struct, *ast.Union, *ast.Alias, *ast.GateInstantiation, *ast.PathDecl, *ast.SequenceDecl, *ast.PropertyDecl, *ast.ConcurrentAssert,
 			*ast.ConstraintUnique, *ast.ConstraintForeach, *ast.Foreach:
 			c.values(s, x)
@@ -418,9 +422,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			c.sized = append(c.sized, sizedDecl{s, x})
 			c.values(s, x)
 		case *ast.TypeRef:
-			for _, d := range c.inst.CheckDeclaration(s, x) {
-				c.report(d)
-			}
+			c.typeOperand(s, x)
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)
@@ -576,6 +578,33 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 	})
 }
 
+// A type override can make a selection in a generate header dynamic
+// (LRM 6.23). The enclosing instance owns the header, including the
+// genvar step, while each selected block is checked separately.
+func (c *assignChecker) generateTypeOperands(s *sema.Scope, g ast.Node) {
+	if c.node == nil || len(c.node.Env.Types) == 0 {
+		return
+	}
+	if loop, ok := g.(*ast.GenerateFor); ok {
+		s = c.e.model.HeaderScope(s, loop)
+	}
+	ast.Inspect(g, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.GenerateBlock:
+			return false
+		case *ast.TypeRef:
+			c.typeOperand(s, x)
+		}
+		return true
+	})
+}
+
+func (c *assignChecker) typeOperand(s *sema.Scope, x *ast.TypeRef) {
+	for _, d := range c.inst.CheckDeclaration(s, x) {
+		c.report(d)
+	}
+}
+
 // values reports what the values of the parameters decide is wrong with x (see
 // sema.Instance.CheckValues).
 func (c *assignChecker) values(s *sema.Scope, x ast.Node) {
@@ -591,12 +620,14 @@ func (c *assignChecker) values(s *sema.Scope, x ast.Node) {
 	}
 }
 
-// aggregates checks the structs and unions written in the header item x.
-func (c *assignChecker) aggregates(s *sema.Scope, x ast.Node) {
+// headerTypes checks aggregates and type references written in the header item x.
+func (c *assignChecker) headerTypes(s *sema.Scope, x ast.Node) {
 	ast.Inspect(x, func(x ast.Node) bool {
-		switch x.(type) {
+		switch x := x.(type) {
 		case *ast.Struct, *ast.Union:
 			c.values(s, x)
+		case *ast.TypeRef:
+			c.typeOperand(s, x)
 		}
 		return true
 	})
@@ -738,6 +769,8 @@ func (c *assignChecker) comparisons(s *sema.Scope, e ast.Expr) {
 		switch x := x.(type) {
 		case *ast.Binary:
 			c.comparison(s, x)
+		case *ast.TypeRef:
+			c.typeOperand(s, x)
 		case *ast.Call:
 			return x.With == nil // as above
 		}

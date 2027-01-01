@@ -1665,6 +1665,10 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 	}
 	ast.Inspect(e, func(x ast.Node) bool {
 		switch x := x.(type) {
+		case *ast.TypeRef:
+			// An enclosing expression stops the name walker before it
+			// reaches a type comparison's operands (LRM 6.23).
+			c.checkDynamicElement(s, x)
 		case *ast.MemberSelect:
 			if r := rootSelect(x); r != nil {
 				c.m.modportMember(&c.set, s, r)
@@ -1720,7 +1724,14 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				c.valueNames(s, a, argsHier)
 			}
 			if x.With != nil {
-				c.valueNames(c.m.within(s, x), x.With, false)
+				// A type comparison in the clause sees the iterator, even
+				// when it shadows an outer dynamic array (LRM 7.12, 6.23).
+				inner := c.m.within(s, x)
+				bound, _ := c.m.Query(s, x)
+				if call, ok := bound.(*BCall); ok && call.Iter != nil {
+					inner = call.Iter.Scope
+				}
+				c.valueNames(inner, x.With, false)
 			}
 			if id, ok := x.Func.(*ast.Ident); !ok {
 				if fn, ok := x.Func.(*ast.ScopedName); ok && hier {
@@ -1821,9 +1832,7 @@ func (c *nameChecker) checkTypeOperand(s *Scope, t *ast.TypeRef) {
 	if s == nil || c.suppress > 0 || t.X == nil {
 		return
 	}
-	if e, _ := c.m.Query(s, t.X); referencesDynamicElement(e) {
-		c.set.Add(dynamicElementError(t))
-	}
+	c.checkDynamicElement(s, t)
 	ast.Inspect(t.X, func(x ast.Node) bool {
 		ms, ok := x.(*ast.MemberSelect)
 		if !ok {
@@ -1860,6 +1869,15 @@ func (c *nameChecker) checkTypeOperand(s *Scope, t *ast.TypeRef) {
 		}
 		return true
 	})
+}
+
+func (c *nameChecker) checkDynamicElement(s *Scope, t *ast.TypeRef) {
+	if s == nil || t.X == nil {
+		return
+	}
+	if e, _ := c.m.Query(s, t.X); referencesDynamicElement(e) {
+		c.set.Add(dynamicElementError(t))
+	}
 }
 
 func dynamicElementError(t *ast.TypeRef) diag.Diagnostic {
