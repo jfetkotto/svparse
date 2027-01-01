@@ -1121,6 +1121,11 @@ func (b *binder) conv(c Const, t Type) Const {
 				return realConst(shortrealFromBits(shortrealBits(c)))
 			}
 		}
+		// Clear only X and Z bits before interpreting the signed value or
+		// testing the repeated high bit of a wide integer (LRM 6.12.1).
+		if c.Kind == ConstInt && c.Int.Valid() && !c.Int.IsKnown() {
+			c.Int = twoState(c.Int)
+		}
 		if c.wide != 0 {
 			return realConst(wideReal(c))
 		}
@@ -1640,9 +1645,9 @@ func (b *binder) evalCond(n *BCond) (Const, bool) {
 	case svint.Bit0:
 		return b.evalText(n.Else)
 	}
-	if Matches(n.typ, typeShortr) {
-		// With an ambiguous condition compare the arms after conversion to
-		// shortreal. Unequal arms give 0.0 (LRM 11.4.11, Table 7-1).
+	if IsReal(n.typ) {
+		// Compare at the result precision, since conversion to real or shortreal
+		// can make the arms equal. Unequal arms give 0.0 (LRM 11.4.11, Table 7-1).
 		t, ok1 := b.evalText(n.Then)
 		f, ok2 := b.evalText(n.Else)
 		if !ok1 || !ok2 {

@@ -95,7 +95,7 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/arithmetic-shortreal-type`: arithmetic with shortreal and
       integral operands rounds the operands and result to shortreal
       before widening (LRM 11.3.1, 11.4.3, 11.8.1, 11.8.2).
-- [ ] `bugfix/ambiguous-real-conditional`: evaluate `1'bx ? 1.0 : 2.0` as
+- [x] `bugfix/ambiguous-real-conditional`: evaluate `1'bx ? 1.0 : 2.0` as
       0.0 instead of leaving the parameter without a value (LRM 11.4.11).
 - [x] `bugfix/include-cache-comments`: an included file cached without
       comments is lexed again when a later call requests them. Calls sharing
