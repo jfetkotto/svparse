@@ -17,6 +17,10 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/unbased-unsized-parameter-width`: fill the implied 32-bit
+      parameter range for a direct unbased unsized literal in a default
+      or override (LRM 6.20.2, 6.20.4, 5.7.1).
+
 - [x] `bugfix/type-comparison-dynamic-element`: reject a dynamic element
       in a `type()` comparison, including in generate headers where the
       instance supplies the array type (LRM 6.23).

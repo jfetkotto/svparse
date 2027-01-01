@@ -349,6 +349,12 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 			t, tds := e.model.TypeOfIn(sym, env)
 			e.addAll(tds)
 			c, ds = e.model.EvalAssign(ov.scope, t, ov.expr, ov.env)
+		} else if lit, ok := unparen(ov.expr).(*ast.Literal); ok && lit.Kind == ast.LitUnbasedUnsized {
+			// As in sema.bindInferredParameter, fill the implied range before
+			// evaluating the override (LRM 6.20.2, 5.7.1).
+			t := sema.Vector(sema.BaseLogic, false, sema.Range{Left: 31})
+			typeOverrides[sym] = t
+			c, ds = e.model.EvalAssign(ov.scope, t, ov.expr, ov.env)
 		} else {
 			c, ds = e.model.Eval(ov.scope, ov.expr, ov.env)
 			// An untyped parameter takes the override's type too.

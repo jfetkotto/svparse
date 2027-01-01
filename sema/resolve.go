@@ -1392,11 +1392,23 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 	if p.DefaultExpr == nil || b.probing().leaves(b.env, sym) {
 		return typeInteger
 	}
-	be := b.bindSelf(p.DefaultExpr)
+	be := b.bindInferredParameter(p.DefaultExpr)
 	if be == nil {
 		return Invalid
 	}
 	return inferredParameterType(&p.Type, be.Type())
+}
+
+// bindInferredParameter gives a direct unsized fill the minimum implied
+// parameter range (LRM 6.20.2, 6.20.4) before evaluation so every bit is
+// filled (LRM 5.7.1). Parentheses disappear in bindSelf, but a literal
+// within an operator still takes its width from the expression.
+func (b *binder) bindInferredParameter(e ast.Expr) BoundExpr {
+	be := b.bindSelf(e)
+	if lit, ok := be.(*BLiteral); ok && lit.Kind == ast.LitUnbasedUnsized {
+		widenTo(intT(32, false, true), be)
+	}
+	return be
 }
 
 // inferredParameterType uses only the final value for a parameter or localparam

@@ -49,7 +49,7 @@ module top;
   sub #(.T(3'd5), .R(2.5)) u ();
 endmodule`, Options{Tops: []string{"top"}})
 	n := d.Find("top.u")
-	for name, want := range map[string]string{"B": "32'sh00000001", "TB": "32'sh00000020", "OK": "32'sh00000001"} {
+	for name, want := range map[string]string{"B": "32'sh00000020", "TB": "32'sh00000020", "OK": "32'sh00000001"} {
 		if got := paramStr(n, name); got != want {
 			t.Errorf("%s = %s, want %s", name, got, want)
 		}
@@ -97,6 +97,46 @@ endmodule`, Options{Tops: []string{"top"}})
 	g := d.Find("top.g")
 	for name, want := range map[string]string{"NEG": "1'b1", "POS": "1'b1", "B": "32'sh00000004", "N": "4'shf"} {
 		if got := paramStr(g, name); got != want {
+			t.Errorf("%s = %s, want %s", name, got, want)
+		}
+	}
+}
+
+// The final value controls the implied range, whether supplied by a default,
+// instance assignment or defparam (LRM 6.20.2, 6.20.4, 5.7.1).
+func TestUnbasedUnsizedParameter(t *testing.T) {
+	d := mustElab(t, `
+class C #(parameter P = '1, parameter signed S = ('1));
+  localparam int W = $bits(P);
+endclass
+module child #(parameter P = 1'b0, parameter signed S = 1'b0,
+               parameter Q = '1, parameter [4:0] R = '0, parameter bit T = 0);
+  localparam int W = $bits(P);
+endmodule
+module top;
+  child #((('1)), '1, 1'b1, '1, 'x) a();
+  child b();
+  defparam b.P = '1, b.S = ('1), b.Q = 1'b1, b.R = '1, b.T = 'x;
+  localparam A = C#()::P, B = C#()::S, W = C#()::W;
+  localparam X = C#(('x))::P, Z = C#('z)::P;
+  localparam N = C#(1'b1)::W, V = C#('0, '1)::S;
+endmodule`, Options{Tops: []string{"top"}})
+	for _, path := range []string{"top.a", "top.b"} {
+		n := d.Find(path)
+		for name, want := range map[string]string{
+			"P": "32'hffffffff", "S": "32'shffffffff", "W": "32'sh00000020",
+			"Q": "1'b1", "R": "5'b11111", "T": "1'b0",
+		} {
+			if got := paramStr(n, name); got != want {
+				t.Errorf("%s.%s = %s, want %s", path, name, got, want)
+			}
+		}
+	}
+	for name, want := range map[string]string{
+		"A": "32'hffffffff", "B": "32'shffffffff", "W": "32'sh00000020",
+		"X": "32'bxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "Z": "32'bzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "N": "32'sh00000001", "V": "32'shffffffff",
+	} {
+		if got := paramStr(d.Find("top"), name); got != want {
 			t.Errorf("%s = %s, want %s", name, got, want)
 		}
 	}
