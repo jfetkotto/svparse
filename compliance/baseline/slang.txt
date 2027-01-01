@@ -82,3 +82,4 @@ lrm/ch6/6.23-type-comparison-dynamic-element.sv	false-accept	6.23 forbids a dyna
 lrm/ch6/6.23-type-dynamic-element.sv	false-accept	6.23 forbids a reference to a dynamic array element in type() even when its result has fixed width
 lrm/ch13/13.4.3-case-later-variable.sv	false-accept	slang skips the nonlocal variable after the match. LRM 13.4.3 restricts references throughout a constant function, even in items left unevaluated by 12.5.
 lrm/ch13/13.4.3-case-type-nonlocal.sv	false-accept	slang permits the nonlocal variable inside type(). LRM 6.23 leaves the expression unevaluated, but 13.4.3 restricts references throughout the constant function.
+lrm/ch6/6.20.2-unbased-unsized-defparam.sv	false-reject	slang reports the default width of 1. The defparam supplies the final value (23.10.1), so the unsized literal implies at least 32 bits (6.20.2).

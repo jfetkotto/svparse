@@ -292,7 +292,7 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 		}
 		return c, nil, true, nil
 	}
-	be := b.bindSelf(e)
+	be := b.bindInferredParameter(e)
 	if be == nil || IsInvalid(be.Type()) {
 		return Const{}, nil, false, nil
 	}

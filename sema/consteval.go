@@ -1088,7 +1088,7 @@ func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {
 			return
 		}
 		if decl.Type.Name == "" && len(decl.Type.PackedDims) == 0 {
-			info.bound = b.bindSelf(decl.DefaultExpr)
+			info.bound = b.bindInferredParameter(decl.DefaultExpr)
 		} else {
 			info.bound = b.bindAssign(info.typ, decl.DefaultExpr)
 		}
