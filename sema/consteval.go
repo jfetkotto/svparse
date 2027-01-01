@@ -1651,6 +1651,10 @@ func (b *binder) evalCond(n *BCond) (Const, bool) {
 		tv, fv, ok := b.alike(n.src, t, f, n.typ)
 		return Const{Kind: ConstInt, Int: withSign(svint.Cond(svint.FromBit(svint.BitX), tv, fv), IsSigned(n.typ)), wide: int32(widthOf(n.typ) / 8)}, ok
 	}
+	// A surrounding unsigned operand can make both signed branches
+	// zero-extend. Convert before merging, while each branch still has
+	// its own high bit (LRM 11.4.11, 11.8.2).
+	t, f = b.conv(t, n.typ), b.conv(f, n.typ)
 	return intConst(svint.Cond(svint.FromBit(svint.BitX), t.Int, f.Int)), true
 }
 
