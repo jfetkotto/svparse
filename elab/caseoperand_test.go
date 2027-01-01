@@ -506,13 +506,13 @@ module top; m #(3) a(); m #(4) b(); m #(5) c(); localparam int X = C#(3)::f(), Y
 	}
 }
 
-// Of the items after the one that matches only the type counts: nothing in them
-// is evaluated or reported (LRM 12.5). One whose type is not known leaves no
+// Later items contribute their types without being evaluated (LRM 12.5), but
+// still cannot name a nonlocal variable (LRM 13.4.3). An unknown type leaves no
 // value where that could decide, and one that is real leaves the integral
 // expressions their own types.
 func TestCaseItemsAfterTheMatch(t *testing.T) {
 	for _, c := range []struct{ arg, items, want, codes string }{
-		{"a", "4'd1: return 1; v: return 2;", "1", "[]"},
+		{"a", "4'd1: return 1; v: return 2;", "", "[not-constant]"},
 		{"a", "4'd1: return 1; nosuch: return 2;", "1", "[]"},
 		{"a", "4'd1: return 1; 0'(a): return 2;", "1", "[]"},
 		{"a", "4'd1: return 1; g(): return 2;", "1", "[]"},

@@ -287,8 +287,9 @@ func (b *binder) compareIn(at ast.Expr, f func(x, y svint.Value) svint.Value, x 
 // as the type they are compared in rests on every one of them. It is not
 // changed once made.
 type boundCase struct {
-	subj  caseExpr
-	items []caseExpr
+	subj    caseExpr
+	items   []caseExpr
+	varying ast.Expr // first forbidden reference in a constant function
 	// typ is the type all are worked out in, of those whose type is known
 	// and numeric; all says that is every one (see caseType).
 	typ   Type
@@ -531,6 +532,58 @@ func caseMatch(kind string, x, y *Const) (match, known bool) {
 	return true, true
 }
 
+// varyingItem checks references without evaluating an item that might never
+// be reached (LRM 12.5). Every generate item must be constant (LRM A.4.2,
+// 11.2.1). In a constant function, variables must be local (LRM 13.4.3).
+func (c *boundCase) varyingItem(local *Scope) ast.Expr {
+	var bad ast.Expr
+	var visit func(BoundExpr) bool
+	visit = func(e BoundExpr) bool {
+		if bad != nil {
+			return false
+		}
+		switch n := e.(type) {
+		case *BName:
+			s := n.Sym
+			if s == nil || n.mayInherit || !neverConstant(s) || inScope(s.Scope, local) {
+				return false
+			}
+			if _, iter := s.Decl.(*ast.Call); iter && s.Kind == SymLoopVar {
+				return false // an array method's iterator or its index
+			}
+			bad = n.src
+		case *BCall:
+			if varyingFunctions[n.Name] {
+				bad = n.src
+				return false
+			}
+			if local == nil {
+				// A type query can use a variable without reading its value.
+				if typeQueries[n.Name] && len(n.Args) > 0 {
+					for _, arg := range n.Args[1:] {
+						WalkBound(arg, visit)
+					}
+					return false
+				}
+				if n.Recv != nil && n.Sym == nil {
+					if _, ok := Resolve(n.Recv.Type()).(*Enum); ok && (n.Method == "num" || n.Method == "first" || n.Method == "last") {
+						return false
+					}
+				}
+			}
+			WalkBound(n.With, visit)
+		}
+		return bad == nil
+	}
+	for i := range c.items {
+		WalkBound(c.items[i].be, visit)
+		if bad != nil {
+			break
+		}
+	}
+	return bad
+}
+
 // EvalCase finds the item that a case generate selects (LRM 27.5): the index in
 // items, the case item expressions in the order written, of the first that
 // matches subject, or -1 if none does. All contribute to the comparison type
@@ -540,7 +593,7 @@ func caseMatch(kind string, x, y *Const) (match, known bool) {
 func (m *Model) EvalCase(s *Scope, subject ast.Expr, items []ast.Expr, env *Env) (match int, ok bool, ds []diag.Diagnostic) {
 	b := m.newBinder(s)
 	b.env, b.tc = env, env.types()
-	match, ok = b.evalCase(subject, items)
+	match, ok = b.evalCase(subject, items, true)
 	return match, ok, b.diags()
 }
 
@@ -549,10 +602,10 @@ func (m *Model) EvalCase(s *Scope, subject ast.Expr, items []ast.Expr, env *Env)
 func (in *Instance) QueryCase(s *Scope, subject ast.Expr, items []ast.Expr) (match int, ok bool) {
 	b := in.binder(s)
 	b.quiet = true
-	return b.evalCase(subject, items)
+	return b.evalCase(subject, items, false)
 }
 
-func (b *binder) evalCase(subject ast.Expr, items []ast.Expr) (match int, ok bool) {
+func (b *binder) evalCase(subject ast.Expr, items []ast.Expr, generate bool) (match int, ok bool) {
 	exprs := make([]caseExpr, len(items))
 	for i, x := range items {
 		exprs[i] = caseExpr{src: x, item: i}
@@ -560,6 +613,12 @@ func (b *binder) evalCase(subject ast.Expr, items []ast.Expr) (match int, ok boo
 	end := b.evaluation()
 	c := b.bindCase(subject, exprs, "case", false)
 	end()
+	if generate {
+		if bad := c.varyingItem(nil); bad != nil {
+			b.notConst("11.2.1", bad, "a generate case item must be constant")
+			return -1, false
+		}
+	}
 	// Each is an evaluation of its own, with its own budget.
 	value := func(e *caseExpr) (Const, bool) {
 		defer b.evaluation()()
@@ -603,6 +662,9 @@ func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
 	}
 	var c *boundCase
 	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Kind, s.Inside) })
+	if it.sym != nil && s.Kind == "case" && !s.Inside {
+		c.varying = c.varyingItem(it.sym.Child)
+	}
 	keep(it.b, tc, boundCases, s, c)
 	return c
 }
@@ -726,7 +788,7 @@ func (in *Instance) QueryCaseItem(sc *Scope, s *ast.Case) (item int, known, runs
 			srcs[i] = exprs[i].src
 		}
 		var i int
-		if i, known = b.evalCase(s.Subject, srcs); i >= 0 {
+		if i, known = b.evalCase(s.Subject, srcs, false); i >= 0 {
 			item = exprs[i].item
 		} else {
 			item = -1
@@ -772,6 +834,9 @@ func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
 
 // selectItem is the index of the item of s, bound as c, that matches, or -1.
 func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
+	if c.varying != nil {
+		return -1, it.fail("13.4.3", c.varying, "a case item in a constant function cannot depend on simulation state")
+	}
 	b := it.b
 	defer it.effects(sc)()
 	b.reach(&c.subj)
