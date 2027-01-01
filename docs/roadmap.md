@@ -677,10 +677,11 @@ note under it. The history of how v2.0.1 was built is in git.
       constant function can still refer to a module variable in
       `return type(v) == type(int);`. LRM 13.4.3 restricts references even
       though 6.23 leaves the operand unevaluated. slang also accepts it.
-- [ ] `bugfix/type-of-indexed-int-plus-literal`: with `int a[2];`,
-      `type(a[0] + 1)` matches integer in svparse and int in slang.
-      This affects type equality and type cases (LRM 6.23). Check the
-      self-determined expression type. Already so for equality on devel.
+- [x] `bugfix/type-of-indexed-int-plus-literal`: retain the match with
+      `integer` for `type(a[0] + 1)` with `int a[2];` and for a scalar
+      `int` plus `1`. We treat the sum as four-state because the literal
+      is a logic vector (LRM 5.7.1, 11.3.4, 6.22.1 e, 6.23). slang
+      already matches `type(1)` with `int`.
 - [ ] `feature/constant-case-of-other-types`: `inside` with a string or a real
       operand, which it compares with `==` (LRM 11.4.13), has no value. slang
       evaluates both. For a string see `bugfix/constant-string-index-and-case`.

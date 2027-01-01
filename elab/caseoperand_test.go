@@ -711,3 +711,33 @@ endmodule`
 		}
 	}
 }
+
+// LRM 5.7.1 makes even a known literal a logic vector. We treat a sum
+// with that operand as four-state (LRM 11.3.4), so both uses of type()
+// should match integer for these signed 32-bit sums (LRM 6.23, 6.22.1 e).
+func TestTypeOfIntSum(t *testing.T) {
+	const src = `module top;
+  int a[2], i;
+  integer j;
+  if (type(%[1]s) != type(%[2]s)) $error("wrong sum type");
+  case (type(%[1]s))
+    type(int): begin : two_state wire x; end
+    type(integer): begin : four_state wire x; end
+  endcase
+endmodule`
+	for _, tc := range []struct{ expr, typ, block string }{
+		{"a[0] + 1", "integer", "four_state"},
+		{"i + 1", "integer", "four_state"},
+		{"32'sd1 + a[0]", "integer", "four_state"},
+		{"a[0] + int'(1)", "int", "two_state"},
+		{"a[0] + i", "int", "two_state"},
+		{"a[0] + j", "integer", "four_state"},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			d := mustElab(t, fmt.Sprintf(src, tc.expr, tc.typ), Options{})
+			if got, want := tree(d), "top : top\n  "+tc.block+"\n"; got != want {
+				t.Errorf("type case generated\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
