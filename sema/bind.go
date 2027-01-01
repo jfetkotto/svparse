@@ -1977,6 +1977,10 @@ func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
 	u := arithmeticResult(t.Type(), f.Type())
 	if _, ok := Resolve(t.Type()).(*Enum); ok && Matches(t.Type(), f.Type()) {
 		u = t.Type() // both branches are the same enum: the result is that enum (LRM 6.19.3)
+	} else if IsFourState(c.Type()) && IsIntegral(u) && !IsFourState(u) {
+		// An ambiguous predicate can introduce x bits even when both
+		// branches are two-state (LRM 11.4.11, Table 11-20).
+		u = intT(widthOf(u), IsSigned(u), true)
 	}
 	tt, ft := Resolve(t.Type()), Resolve(f.Type())
 	tc, tok := tt.(*Class)
