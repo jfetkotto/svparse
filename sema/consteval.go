@@ -723,6 +723,10 @@ func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 	if overWide(be.Type()) {
 		return b.widen(be.Source(), c, be.Type())
 	}
+	switch be.(type) {
+	case *BCond, *BConcat, *BReplicate:
+		return b.convMerged(c, be.Type()), true
+	}
 	return b.conv(c, be.Type()), true
 }
 
@@ -1614,6 +1618,17 @@ func (b *binder) evalRel(n *BBinary, x, y Const) (Const, bool) {
 	return intConst(fn(xv, yv)), true
 }
 
+// convMerged keeps the width and sign of a conditional or concatenation
+// without clearing x bits from a merge of two-state enum values. The enum
+// keeps its declared type, but only assignment or a cast converts the
+// intermediate value to two-state (LRM 11.3.4, 11.4.11).
+func (b *binder) convMerged(c Const, t Type) Const {
+	if c.Kind == ConstInt && !c.Int.IsKnown() && IsIntegral(t) && !IsFourState(t) {
+		t = intT(widthOf(t), IsSigned(t), true)
+	}
+	return b.conv(c, t)
+}
+
 func (b *binder) evalCond(n *BCond) (Const, bool) {
 	c, ok := b.evalWide(n.Cond)
 	if !ok || (c.Kind != ConstNull && c.Kind != ConstObject && !b.operand(n.src, c)) {
@@ -1654,7 +1669,7 @@ func (b *binder) evalCond(n *BCond) (Const, bool) {
 	// A surrounding unsigned operand can make both signed branches
 	// zero-extend. Convert before merging, while each branch still has
 	// its own high bit (LRM 11.4.11, 11.8.2).
-	t, f = b.conv(t, n.typ), b.conv(f, n.typ)
+	t, f = b.convMerged(t, n.typ), b.convMerged(f, n.typ)
 	return intConst(svint.Cond(svint.FromBit(svint.BitX), t.Int, f.Int)), true
 }
 
