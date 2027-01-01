@@ -20,6 +20,11 @@ func TestRealCaseEquality(t *testing.T) {
 		{"generate", "module top; if (1.5 !== 1.5) begin : g wire y; end endmodule", 1},
 		{"specialized", "module m #(type T=int); T a; initial if (a === a) ; endmodule module top; m#(real) u(); m#(int) v(); endmodule", 1},
 		{"unused default", "module m #(type T=real); T a; initial if (a === a) ; endmodule module top; m#(int) u(); endmodule", 0},
+		{"untyped default", "module top #(parameter P=1.0); wire y = P === 1; endmodule", 1},
+		{"integral override", "module m #(parameter P=1.0, Q=P); localparam R=Q+0; wire y = R === 1; endmodule module top; m#(1) u(); endmodule", 0},
+		{"real override", "module m #(parameter P=1, Q=P); localparam R=Q+0; wire y = R === 1; endmodule module top; m#(1.0) u(); endmodule", 1},
+		{"real iterator", "module m #(type T=int); T a[3], b[$]; initial b = a.find with (item === 0); endmodule module top; m#(real) u(); endmodule", 1},
+		{"integral iterator", "module m #(type T=real); T a[3], b[$]; initial b = a.find with (item === 0); endmodule module top; m#(int) u(); endmodule", 0},
 		{"legal", "module top; string s; real r; initial if (s !== s && r == 1 && 0 != r && 1'bx === 1'bz) ; endmodule", 0},
 		{"unresolved", "module top; initial if (missing === 1.0) ; endmodule", 0},
 	} {

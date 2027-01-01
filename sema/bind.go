@@ -1740,6 +1740,9 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 			// Table 11-1 excludes floating operands only from case
 			// equality among the four equality operators (LRM 11.3).
 			if realCase {
+				if (b.env == nil || b.undecided()) && b.caseTypeMayChange(e) {
+					return n
+				}
 				b.errorf(diag.CodeInvalidExpression, "11.3", e.Pos(), "operator %s does not take a real operand", e.Op)
 			} else {
 				b.errorf(diag.CodeIncompatibleTypes, "11.4.5", e.Pos(), "cannot compare %s with %s", xt, yt)
@@ -1763,6 +1766,21 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		b.errorf(diag.CodeIncompatibleTypes, "11.3", e.Pos(), "operator %s does not apply to %s and %s", e.Op, xt, yt)
 	}
 	return n
+}
+
+// An untyped parameter takes its type from its final value (LRM 6.20.2).
+// Follow localparams too, so a default alone cannot rule out case equality
+// before the instance supplies its overrides.
+func (b *binder) caseTypeMayChange(e *ast.Binary) bool {
+	w := dependWalk{m: b.m, from: b.scope, seen: map[*Symbol]bool{}, final: true}
+	w.walk(b.scope, e)
+	w.run()
+	for _, sym := range w.params {
+		if p, ok := sym.Decl.(*ast.Parameter); ok && p.Type.Name == "" && len(p.Type.PackedDims) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // equalityOps are the operators that compare two values for (in)equality,

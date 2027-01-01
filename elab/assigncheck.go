@@ -663,6 +663,16 @@ func (c *assignChecker) withCallees(s *sema.Scope, call *ast.Call, shadow []stri
 		c.indexedCallees(s, call.Constraints, names...)
 		return
 	}
+	// Only the enclosing call binds the iterator in its with clause
+	// (LRM 7.12). It binds any nested clauses at the same time.
+	if len(shadow) == 0 {
+		_, ds := c.inst.Query(s, call)
+		for _, d := range ds {
+			if d.Code == diag.CodeInvalidExpression && d.Clause == "11.3" {
+				c.report(d)
+			}
+		}
+	}
 	inner := append(append([]string(nil), shadow...), "item")
 	for _, a := range call.Args {
 		if id, ok := a.(*ast.Ident); ok {
