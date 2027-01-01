@@ -123,3 +123,40 @@ func FuzzQueryCaseValues(f *testing.F) {
 		}
 	})
 }
+
+// Ordinary case uses all operand types, but reads values only through the
+// first match (LRM 12.5, 11.8.2). Floating values cannot describe bit coverage.
+func TestRealCaseQueries(t *testing.T) {
+	m, c := model(t, "module top; localparam shortreal S = 16777216.0; real v; endmodule")
+	sc := defScope(t, m, c, "top")
+	in := m.NewInstance(nil)
+	for _, tc := range []struct {
+		subject, first, second string
+		want                   int
+	}{
+		{"1.5", "1.5", "v", 0},
+		{"1.5", "1", "2", -1},
+		{"4'shf", "4'hf", "-1.0", 1},
+		{"4'b1x0z", "8", "0.0", 0},
+		{"4'hf + 4'h1", "16", "0.0", 1},
+		{"64'd9007199254740993", "64'd9007199254740992", "1.5", 0},
+		{"S", "16777217", "16777216", 0},
+		{"S", "16777217", "16777216.0", 1},
+		{"16777217", "16777216", "S", 0},
+	} {
+		s := parseExprText(t, tc.subject)
+		x, y := parseExprText(t, tc.first), parseExprText(t, tc.second)
+		if i, ok := in.QueryCase(sc, s, []ast.Expr{x, y}); !ok || i != tc.want {
+			t.Errorf("%+v: QueryCase gave %d, %t", tc, i, ok)
+		}
+		cs := &ast.Case{Kind: "case", Subject: s, Items: []ast.CaseItem{
+			{Default: true}, {Exprs: []ast.Expr{x}}, {Exprs: []ast.Expr{y}},
+		}}
+		if i, known, runs := in.QueryCaseItem(sc, cs); !known || runs || i != tc.want+1 {
+			t.Errorf("%+v: QueryCaseItem gave %d, %t, %t", tc, i, known, runs)
+		}
+		if w, _, vs := in.QueryCaseValues(sc, cs); w != 0 || vs != nil {
+			t.Errorf("%+v: unexpected bit coverage %d, %v", tc, w, vs)
+		}
+	}
+}

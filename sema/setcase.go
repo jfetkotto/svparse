@@ -290,10 +290,10 @@ type boundCase struct {
 	subj  caseExpr
 	items []caseExpr
 	// typ is the type all are worked out in, of those whose type is known
-	// and integral; all says that is every one (see caseType).
+	// and numeric; all says that is every one (see caseType).
 	typ   Type
 	all   bool
-	width int // of typ, if it has a value of that many bits
+	width int // of typ, if it fits an integral value
 	// types are those of each item of a "case ... inside", and left and
 	// several what leftIn gives for them.
 	types   []memberTypes
@@ -320,7 +320,7 @@ type caseExpr struct {
 // bindCase binds subject and the expressions of items, which have src and item
 // set, for a case or, if inside is set, a "case ... inside". If the subject has
 // no value the items are not bound: there is nothing to compare them with.
-func (b *binder) bindCase(subject ast.Expr, items []caseExpr, inside bool) *boundCase {
+func (b *binder) bindCase(subject ast.Expr, items []caseExpr, kind string, inside bool) *boundCase {
 	c := &boundCase{subj: caseExpr{src: subject}, items: items}
 	saved := b.set
 	b.set = diag.Set{}
@@ -361,8 +361,8 @@ func (b *binder) bindCase(subject ast.Expr, items []caseExpr, inside bool) *boun
 		c.left, c.several = leftIn(c.subj.be, c.types)
 		return c
 	}
-	c.typ, c.all = caseType(&c.subj, items)
-	if !overWide(c.typ) {
+	c.typ, c.all = caseType(&c.subj, items, kind)
+	if !IsReal(c.typ) && !overWide(c.typ) {
 		c.width = widthOf(c.typ)
 	}
 	return c
@@ -387,15 +387,13 @@ func (b *binder) bindSetMember(e ast.Expr) BoundExpr {
 
 // caseType is the type that the subject and the items of a case are compared
 // in, and works them out in it: as wide as the widest, those after the one that
-// matches too, and signed only if all are (LRM 12.5). It is of the integral
-// ones, and all is not set if there are others.
-//
-// Beside a real one the integral ones are compared as numbers (LRM 11.8.1), and
-// keep their own types as they do beside any real operand (see propagate). The
-// type then holds the value of each, whatever its sign.
-func caseType(subj *caseExpr, items []caseExpr) (t Type, all bool) {
+// matches too, and signed only if all are (LRM 12.5). With a real operand
+// ordinary case compares in real precision, or shortreal if that is the only
+// floating type. Integral expressions then keep their own width and sign
+// until conversion (LRM 6.12, 11.3.1, 11.8.2).
+func caseType(subj *caseExpr, items []caseExpr, kind string) (t Type, all bool) {
 	w, signed, four, all := 0, true, false, true
-	isReal := false
+	var floating Type
 	each := func(f func(e *caseExpr)) {
 		f(subj)
 		for i := range items {
@@ -404,7 +402,11 @@ func caseType(subj *caseExpr, items []caseExpr) (t Type, all bool) {
 	}
 	each(func(e *caseExpr) {
 		if e.be != nil && IsReal(e.be.Type()) {
-			isReal = true
+			if !Matches(e.be.Type(), typeShortr) {
+				floating = typeReal
+			} else if floating == nil {
+				floating = typeShortr
+			}
 			return
 		}
 		if e.be == nil || !IsIntegral(e.be.Type()) {
@@ -420,10 +422,13 @@ func caseType(subj *caseExpr, items []caseExpr) (t Type, all bool) {
 		e.own, e.width, e.sign = own, takesWidth(e.be), takesSign(e.be)
 		w, signed, four = max(w, own), signed && IsSigned(et), four || IsFourState(et)
 	})
+	if floating != nil && kind == "case" {
+		return floating, all
+	}
 	if w == 0 {
 		return Invalid, false
 	}
-	if isReal {
+	if floating != nil {
 		return intT(w+1, true, four), all
 	}
 	t = intT(w, signed, four)
@@ -460,20 +465,30 @@ func (b *binder) reach(e *caseExpr) {
 // the same width and extend no operand with its sign.
 func (c *boundCase) comparable(e *caseExpr) bool {
 	switch {
-	case c.all:
+	case c.all || c.typ == typeReal:
 		return true
+	case c.typ == typeShortr:
+		// A later real could preserve bits lost in a shortreal conversion.
+		return c.subj.own <= 24 && e.own <= 24
 	case c.subj.width || e.width:
 		return false
 	}
 	return !IsSigned(c.typ) || c.subj.own == e.own && !c.subj.sign && !e.sign
 }
 
-// caseValue gives v, the value of an expression of c, the width and sign that c
-// compares in. It is left as it is if it has that width, where the sign says
-// nothing, or is not integral, or is wide and set up to its top, as conv would
-// take that for the top of a wider unsigned type.
+// caseValue converts v to the comparison type (LRM 11.8.2, 12.5). Integral
+// comparisons can skip conversion at equal widths, or for a wide value set
+// up to its top, which conv would take for the top of a wider unsigned type.
 func (b *binder) caseValue(c *boundCase, v *Const) {
 	switch {
+	case IsReal(c.typ):
+		// Conversion clears individual x and z bits (LRM 6.12.1).
+		if v.Kind == ConstInt && !v.Int.IsKnown() {
+			v.Int = twoState(v.Int)
+		}
+		if v.Kind == ConstInt || v.wide != 0 {
+			*v = b.conv(*v, c.typ)
+		}
 	case v.Kind != ConstInt || IsInvalid(c.typ):
 	case v.wide == 0 && v.Int.Width() == c.width:
 	case v.wide != 0 && !IsSigned(c.typ) && topBit(v.Int) != svint.Bit0:
@@ -488,6 +503,9 @@ func (b *binder) caseValue(c *boundCase, v *Const) {
 // be told apart here.
 func caseMatch(kind string, x, y *Const) (match, known bool) {
 	if kind != "casez" && kind != "casex" {
+		if x.Kind == ConstReal && y.Kind == ConstReal {
+			return x.Real == y.Real, true
+		}
 		if x.Kind == ConstInt && y.Kind == ConstInt && x.wide == 0 && y.wide == 0 {
 			return svint.CaseEq(x.Int, y.Int).Bit(0) == svint.Bit1, true
 		}
@@ -515,8 +533,8 @@ func caseMatch(kind string, x, y *Const) (match, known bool) {
 
 // EvalCase finds the item that a case generate selects (LRM 27.5): the index in
 // items, the case item expressions in the order written, of the first that
-// matches subject, or -1 if none does. All are worked out in the width of the
-// longest (LRM 12.5), but only those up to the match are evaluated and have
+// matches subject, or -1 if none does. All contribute to the comparison type
+// (LRM 12.5), but only those up to the match are evaluated and have
 // their problems reported. ok is false if one of those has no value or cannot be
 // compared.
 func (m *Model) EvalCase(s *Scope, subject ast.Expr, items []ast.Expr, env *Env) (match int, ok bool, ds []diag.Diagnostic) {
@@ -540,7 +558,7 @@ func (b *binder) evalCase(subject ast.Expr, items []ast.Expr) (match int, ok boo
 		exprs[i] = caseExpr{src: x, item: i}
 	}
 	end := b.evaluation()
-	c := b.bindCase(subject, exprs, false)
+	c := b.bindCase(subject, exprs, "case", false)
 	end()
 	// Each is an evaluation of its own, with its own budget.
 	value := func(e *caseExpr) (Const, bool) {
@@ -584,7 +602,7 @@ func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
 		return c
 	}
 	var c *boundCase
-	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Inside) })
+	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Kind, s.Inside) })
 	keep(it.b, tc, boundCases, s, c)
 	return c
 }
@@ -622,7 +640,7 @@ func (in *Instance) QueryCaseValues(sc *Scope, s *ast.Case) (width int, signed b
 	b := in.binder(sc)
 	b.quiet = true
 	defer b.evaluation()()
-	c := b.bindCase(s.Subject, caseExprs(s), false)
+	c := b.bindCase(s.Subject, caseExprs(s), s.Kind, false)
 	if !c.all || c.width <= 0 || c.width > svint.MaxWidth/max(1, len(c.items)) || len(c.subj.ds) != 0 {
 		return 0, false, nil
 	}
@@ -716,7 +734,7 @@ func (in *Instance) QueryCaseItem(sc *Scope, s *ast.Case) (item int, known, runs
 	} else {
 		defer b.evaluation()()
 		it := &interp{b: b, vars: map[*Symbol]Const{}, env: b.environment()}
-		item, known = it.selectItem(sc, s, b.bindCase(s.Subject, exprs, s.Inside))
+		item, known = it.selectItem(sc, s, b.bindCase(s.Subject, exprs, s.Kind, s.Inside))
 	}
 	if !known {
 		return -1, false, NeedsRun(b.diags())
@@ -797,7 +815,10 @@ func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
 	if !ok {
 		return -1, false
 	}
-	if x.Kind != ConstInt {
+	numeric := func(v Const) bool {
+		return v.Kind == ConstInt || v.Kind == ConstReal && IsReal(c.typ)
+	}
+	if !numeric(x) {
 		return notIntegral(s, "the case subject")
 	}
 	b.caseValue(c, &x)
@@ -811,7 +832,7 @@ func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
 		if !ok {
 			return -1, false
 		}
-		if y.Kind != ConstInt {
+		if !numeric(y) {
 			return notIntegral(e.src, "a case item")
 		}
 		if !c.comparable(e) {
@@ -835,7 +856,7 @@ func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
 func (c *boundCase) unknown(it *interp) (int, bool) {
 	for i := range c.items {
 		e := &c.items[i]
-		if e.typed() && !IsIntegral(e.be.Type()) && !isTypeParam(Resolve(e.be.Type())) && !unknownType(e.be.Type()) {
+		if e.typed() && !IsIntegral(e.be.Type()) && !IsReal(e.be.Type()) && !isTypeParam(Resolve(e.be.Type())) && !unknownType(e.be.Type()) {
 			return -1, it.fail("12.5", e.src, "a case item is not an integral value")
 		}
 	}
