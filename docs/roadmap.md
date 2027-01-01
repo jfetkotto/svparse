@@ -695,9 +695,11 @@ note under it. The history of how v2.0.1 was built is in git.
       that of a parameter, `Z'(x)`, is, as a parameter that is no type.
 - [x] `bugfix/shift-by-an-unknown-count`: a shift count containing x or z
       gives an all-x result even for a 2-state left operand (LRM 11.4.10).
-- [ ] `bugfix/two-state-division-by-zero`: preserve x for division by zero
-      with two-state operands (LRM 11.3.4, 11.4.3). With int parameters
-      n = 1 and z = 0, `n << (n / z)` shifts by zero.
+- [x] `bugfix/two-state-division-by-zero`: division and modulus by zero
+      give all x even for two-state operands, including when the result
+      supplies a shift count (LRM 11.3.4, 11.4.3).
+- [ ] `bugfix/two-state-zero-negative-power`: with int parameters n = 0
+      and p = -1, `integer r = n ** p` should give all x (LRM 11.4.3).
 - [ ] `bugfix/ambiguous-two-state-conditional`: preserve differing bits as
       x when an ambiguous condition selects between two-state operands
       (LRM 11.4.11). `int'(1) << (1'bx ? bit'(0) : bit'(1))` shifts by zero.
