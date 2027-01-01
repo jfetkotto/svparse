@@ -296,3 +296,20 @@ func TestTypeComparisonIterator(t *testing.T) {
 		}
 	}
 }
+
+// A member selection still contains the type operands in its receiver
+// (LRM 6.23), even through a chain of member and index selections.
+func TestTypeComparisonReceiver(t *testing.T) {
+	for dims, want := range map[string]int{"[]": 1, "[2]": 0} {
+		m, _ := model(t, "module m; int q"+dims+`;
+			typedef struct packed { bit x; } S;
+			typedef struct packed { S [1:0] a; } R;
+			function R f(bit y); return '{a: {2{y}}}; endfunction
+			if (f(type(q[0]) == type(int)).a[0].x) begin : yes int good; end
+		endmodule`)
+		ds := m.CheckNames()
+		if len(ds) != want || len(ds) > 0 && ds[0].Clause != "6.23" {
+			t.Errorf("q%s: want %d errors, got %v", dims, want, ds)
+		}
+	}
+}

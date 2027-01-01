@@ -501,6 +501,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 		return
 	}
 	c.valueNames(s, e, true)
+	c.checkNestedTypeOperands(s, e)
 	c.inlineConstraints(s, e)
 	c.unsizedConcats(e)
 	c.partSelectBounds(s, e)
@@ -1665,10 +1666,6 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 	}
 	ast.Inspect(e, func(x ast.Node) bool {
 		switch x := x.(type) {
-		case *ast.TypeRef:
-			// An enclosing expression stops the name walker before it
-			// reaches a type comparison's operands (LRM 6.23).
-			c.checkDynamicElement(s, x)
 		case *ast.MemberSelect:
 			if r := rootSelect(x); r != nil {
 				c.m.modportMember(&c.set, s, r)
@@ -1724,14 +1721,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				c.valueNames(s, a, argsHier)
 			}
 			if x.With != nil {
-				// A type comparison in the clause sees the iterator, even
-				// when it shadows an outer dynamic array (LRM 7.12, 6.23).
-				inner := c.m.within(s, x)
-				bound, _ := c.m.Query(s, x)
-				if call, ok := bound.(*BCall); ok && call.Iter != nil {
-					inner = call.Iter.Scope
-				}
-				c.valueNames(inner, x.With, false)
+				c.valueNames(c.m.within(s, x), x.With, false)
 			}
 			if id, ok := x.Func.(*ast.Ident); !ok {
 				if fn, ok := x.Func.(*ast.ScopedName); ok && hier {
@@ -1824,6 +1814,35 @@ func within(s *Scope, sym *Symbol, fn *ast.Function) bool {
 		}
 	}
 	return false
+}
+
+// checkNestedTypeOperands follows type references throughout an expression
+// (LRM 6.23), including call receivers that valueNames skips when checking
+// a member access. A with clause alone sees the iterator (LRM 7.12).
+func (c *nameChecker) checkNestedTypeOperands(s *Scope, e ast.Expr) {
+	if c.suppress > 0 || e == nil {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.TypeRef:
+			c.checkDynamicElement(s, x)
+		case *ast.ConstraintBlock:
+			return false // inlineConstraints walks these in their own scope
+		case *ast.Call:
+			if x.With != nil && x.Constraints == nil {
+				c.checkNestedTypeOperands(s, x.Func)
+				inner := c.m.within(s, x)
+				bound, _ := c.m.Query(s, x)
+				if call, ok := bound.(*BCall); ok && call.Iter != nil {
+					inner = call.Iter.Scope
+				}
+				c.checkNestedTypeOperands(inner, x.With)
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // checkTypeOperand checks the references in type(...) without evaluating

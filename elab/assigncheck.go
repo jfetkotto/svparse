@@ -598,6 +598,7 @@ func (c *assignChecker) typeOperands(s *sema.Scope, root ast.Node) {
 			return false
 		case *ast.Call:
 			if x.With != nil && x.Constraints == nil {
+				c.typeOperands(s, x.Func)
 				bound, _ := c.inst.Query(s, x)
 				c.withTypeOperands(s, x, bound)
 				return false
@@ -612,7 +613,6 @@ func (c *assignChecker) typeOperands(s *sema.Scope, root ast.Node) {
 // Only the with expression sees the iterator. Its type comes from
 // the receiver in this specialization (LRM 7.12).
 func (c *assignChecker) withTypeOperands(s *sema.Scope, x *ast.Call, bound sema.BoundExpr) {
-	c.typeOperands(s, x.Func)
 	if call, ok := bound.(*sema.BCall); ok && call.Iter != nil {
 		s = call.Iter.Scope
 	}
@@ -675,6 +675,11 @@ func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Node, shadow ...stri
 		return
 	}
 	ast.Inspect(e, func(x ast.Node) bool {
+		// This walk also visits receivers and indexes skipped by walk.
+		// withCallees checks the clause in its own iterator scope (LRM 7.12).
+		if ref, ok := x.(*ast.TypeRef); ok && len(shadow) == 0 {
+			c.typeOperand(s, ref)
+		}
 		if pn, ok := x.(*ast.ParameterizedName); ok {
 			c.noteType(s, pn)
 		}
@@ -789,8 +794,6 @@ func (c *assignChecker) comparisons(s *sema.Scope, e ast.Expr) {
 		switch x := x.(type) {
 		case *ast.Binary:
 			c.comparison(s, x)
-		case *ast.TypeRef:
-			c.typeOperand(s, x)
 		case *ast.Call:
 			return x.With == nil // as above
 		}

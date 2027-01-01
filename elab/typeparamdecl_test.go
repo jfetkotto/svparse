@@ -168,3 +168,22 @@ func TestTypeComparisonIteratorOverride(t *testing.T) {
 		}
 	}
 }
+
+// The actual array type also matters inside the receiver of a member
+// selection, where the outer expression is a bit (LRM 6.23).
+func TestTypeComparisonReceiverOverride(t *testing.T) {
+	for actual, want := range map[string]int{"D": 1, "F": 0} {
+		src := `typedef int D[]; typedef int F[2];
+		module m #(type T=F);
+			T q;
+			typedef struct packed { bit x; } S;
+			function S f(bit y); return '{y}; endfunction
+			initial if (f(type(q[0]) == type(int)).x) ;
+		endmodule
+		module top; m #(` + actual + `) u(); endmodule`
+		_, ds := elaborate(t, src, Options{CheckAssignments: true})
+		if len(ds) != want || len(ds) > 0 && ds[0].Clause != "6.23" {
+			t.Errorf("%s: want %d errors, got %v", actual, want, ds)
+		}
+	}
+}
