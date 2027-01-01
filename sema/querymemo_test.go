@@ -202,3 +202,37 @@ endmodule`)
 		}
 	}
 }
+
+// Type references compare without reading the variable (LRM 6.23). A
+// label's index and its statement's index can differ (LRM 12.5).
+func TestTypeCaseQueries(t *testing.T) {
+	m, c := model(t, "module top #(type T = int); byte v; endmodule")
+	sc := defScope(t, m, c, "top")
+	in := m.NewInstance(nil)
+	for _, tc := range []struct {
+		subject, first, second string
+		index, item            int
+		known                  bool
+	}{
+		{"(type(v))", "type(int)", "type(bit signed [7:0])", 1, 1, true},
+		{"type(v)", "type(byte)", "type(v)", 0, 1, true},
+		{"type(v)", "type(int)", "type(bit signed [0:7])", -1, 0, true},
+		{"type(T)", "type(T)", "type(int)", -1, -1, false},
+		{"type(v)", "type(T)", "type(v)", -1, -1, false},
+		{"type(v)", "type(v)", "1", -1, -1, false},
+		{"1", "1", "type(v)", -1, -1, false},
+	} {
+		subject := parseExprText(t, tc.subject)
+		labels := []ast.Expr{parseExprText(t, tc.first), parseExprText(t, tc.second)}
+		cs := &ast.Case{Kind: "case", Subject: subject, Items: []ast.CaseItem{{Default: true}, {Exprs: labels}}}
+		if i, ok := in.QueryCase(sc, subject, labels); i != tc.index || ok != tc.known {
+			t.Errorf("%+v: QueryCase gave %d, %t", tc, i, ok)
+		}
+		if i, ok, runs := in.QueryCaseItem(sc, cs); i != tc.item || ok != tc.known || ok && runs {
+			t.Errorf("%+v: QueryCaseItem gave %d, %t, %t", tc, i, ok, runs)
+		}
+		if w, _, vs := in.QueryCaseValues(sc, cs); w != 0 || vs != nil {
+			t.Errorf("%+v: unexpected bit coverage %d, %v", tc, w, vs)
+		}
+	}
+}

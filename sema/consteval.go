@@ -2490,23 +2490,25 @@ func isPackedType(t Type) bool {
 	return false
 }
 
-// compareTypes evaluates "type(a) == type(b)" and its three relatives (LRM
-// 6.23): 1 when the types match (LRM 6.22.1), else 0. A type parameter takes
-// the type its environment gives it, and one with none is not known.
-func (b *binder) compareTypes(n *BBinary, x, y *BTypeRef) (Const, bool) {
-	known := func(t Type) (Type, bool) {
-		if tp, ok := Resolve(t).(*TypeParam); ok {
-			if b.env != nil && tp.sym != nil {
-				if v, ok := b.env.typeOf(tp.sym); ok {
-					return v, true
-				}
-			}
-			return nil, false
-		}
-		return t, !IsInvalid(t)
+// comparisonType supplies the instance's type for a type reference (LRM
+// 6.23). An unresolved type parameter must not match even itself.
+func (b *binder) comparisonType(e BoundExpr) (Type, bool) {
+	ref, ok := e.(*BTypeRef)
+	if !ok {
+		return nil, false
 	}
-	xt, ok1 := known(x.T)
-	yt, ok2 := known(y.T)
+	t := ref.T
+	if tp, ok := Resolve(t).(*TypeParam); ok && b.env != nil && tp.sym != nil {
+		t, _ = b.env.typeOf(tp.sym)
+	}
+	return t, !unknownType(t) && !isTypeParam(Resolve(t))
+}
+
+// compareTypes evaluates "type(a) == type(b)" and its three relatives (LRM
+// 6.23): 1 when the types match (LRM 6.22.1), else 0.
+func (b *binder) compareTypes(n *BBinary, x, y *BTypeRef) (Const, bool) {
+	xt, ok1 := b.comparisonType(x)
+	yt, ok2 := b.comparisonType(y)
 	if !ok1 || !ok2 {
 		return b.notConst("6.23", n.src, "the type compared here is not known at compile time")
 	}

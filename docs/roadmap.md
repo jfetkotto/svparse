@@ -661,8 +661,10 @@ note under it. The history of how v2.0.1 was built is in git.
       variable, as in `function automatic int g(); int x = state_var; return x;
       endfunction`. The check follows simple return expressions only. LRM
       13.4.3 applies to the entire function. slang also accepts this.
-- [ ] `feature/constant-case-of-other-types`: a generate `case (type(T))`
-      (LRM 6.23) silently picks no branch. `inside` with a string or a real
+- [x] `feature/constant-type-case`: select the first matching type in ordinary
+      `case (type(T))` in generates, constant functions and queries (LRM 6.23,
+      6.22.1, 12.5, 27.5). The synonyms real and realtime match (LRM 6.12).
+- [ ] `feature/constant-case-of-other-types`: `inside` with a string or a real
       operand, which it compares with `==` (LRM 11.4.13), has no value. slang
       evaluates both. For a string see `bugfix/constant-string-index-and-case`.
       Already so on devel.
