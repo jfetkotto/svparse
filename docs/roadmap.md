@@ -1947,7 +1947,10 @@ note under it. The history of how v2.0.1 was built is in git.
       `class C #(type T=J)` and a static function `J::h()` returning 3,
       `return T::h;` in an inline or extern static function leaves
       `C#(J)::f()` without a value. Slang gives 3. The parentheses are
-      optional here (LRM 13.5.5, A.8.2 footnote 42). Already so on devel.
+      optional here (LRM 13.5.5, A.8.2 footnote 42). Also check a skipped
+      `if (0) return J::p;` when p takes no arguments and calls `$fopen`.
+      Both svparse and slang accept the caller as constant despite the
+      prohibited invocation (LRM 13.4.3, 11.2.1). Already so on devel.
 - [ ] `bugfix/out-of-block-matching-vectors`: the declaration check
       rejects `bit signed [31:0]` for an extern method returning or taking
       `int` even though the two types match (LRM 6.22.1 e, 8.24).

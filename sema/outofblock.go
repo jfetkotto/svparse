@@ -141,7 +141,7 @@ func (m *Model) staticBody(sym *Symbol, proto *ast.Function) (*ast.Function, *Sc
 // branches (LRM 13.4.3), without running either (LRM 13.5.3, 12.4). Resolve
 // names in their own blocks so a local can hide an outer variable.
 func (it *interp) checkReferences(scope *Scope) bool {
-	w := constantReferences{b: it.b, seen: make(map[specKey][]*Env)}
+	w := constantReferences{b: it.b, running: it.sym, seen: make(map[specKey][]*Env)}
 	w.classCall = it.b.m.dependsOn(it.sym, true).classCall
 	w.enqueue(it.sym, it.env)
 	// Follow even calls in skipped branches. A work list bounds the stack
@@ -192,7 +192,7 @@ type constantReferences struct {
 	fn        *Symbol
 	targets   map[ast.Expr]Type
 	classCall bool
-	untaken   bool
+	running   *Symbol
 	bad       ast.Node
 	variable  *Symbol
 	limit     bool
@@ -255,14 +255,7 @@ func (w *constantReferences) function(sym *Symbol, fn *ast.Function, body *Scope
 	}
 	for _, st := range fn.Stmts {
 		w.walk(body, st)
-		// A base case can also return before the recursive statement.
-		if branch, ok := st.(*ast.If); ok && branch.Pattern == nil && branch.Guard == nil {
-			if _, returns := branch.Then.(*ast.Return); returns && w.parameterCondition(body, branch.Cond) == is1 {
-				w.untaken = true
-			}
-		}
 	}
-	w.untaken = false
 }
 
 // needsTarget limits type resolution in skipped code to assignment
@@ -414,73 +407,36 @@ func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Class) 
 	return fn, nil
 }
 
-// branches checks both arms (LRM 13.4.3). Only a recursive edge needs
-// to know whether its arm is taken (LRM 11.4.11, 12.4).
-func (w *constantReferences) branches(s *Scope, cond ast.Expr, yes, no ast.Node) {
-	w.walk(s, cond)
-	outer := w.untaken
-	result := w.parameterCondition(s, cond)
-	w.untaken = outer || result == is0
-	w.walk(s, yes)
-	w.untaken = outer || result == is1
-	w.walk(s, no)
-	w.untaken = outer
-}
-
-// parameterCondition only compares integer literals and parameters
-// already supplied by the specialization. It cannot run a skipped call.
-func (w *constantReferences) parameterCondition(s *Scope, cond ast.Expr) outcomes {
-	if w.bad != nil || w.untaken || len(w.b.env.Params) == 0 {
-		return isAny
-	}
-	b := w.b
-	operand := func(e ast.Expr) bool {
-		switch x := unparen(e).(type) {
-		case *ast.Literal:
-			return x.Kind == ast.LitInt
-		case *ast.Ident:
-			v, ok := b.env.Params[s.valueAt(x.Name, x.Pos(), x)]
-			return ok && v.Kind == ConstInt
-		}
-		return false
-	}
-	if cmp, ok := unparen(cond).(*ast.Binary); ok {
-		switch cmp.Op {
-		case "<", "<=", ">", ">=", "==", "!=":
-			if !operand(cmp.X) || !operand(cmp.Y) {
-				return isAny
-			}
-		default:
-			return isAny
-		}
-	} else if !operand(cond) {
-		return isAny
-	}
-	result := isAny
-	b.withScope(s, func() {
-		if v, ok := b.eval(b.bindSelf(cond)); ok {
-			result = outcome(v)
-		}
-	})
-	return result
-}
-
-// repeatedBody stops at a recursive base case such as
-// i <= 0 ? 1 : i * R#(i-1)::f(). Only the value changes. If a new
-// specialization can change the helper selected or the meaning of a
-// pattern key, keep following it (LRM 8.25, 10.9, 13.4.3).
+// repeatedBody avoids expanding every value specialization of a recursive
+// method. Each actual call checks its own body (LRM 13.4.3). A helper
+// reached only by the reference walk must keep the work limit for an
+// unconditional cycle. Follow any call whose types, helpers or pattern
+// keys can change with specialization (LRM 8.25, 10.9).
 func (w *constantReferences) repeatedBody(fn *Symbol, env *Env, call *ast.Call) bool {
-	if fn != w.fn || !w.untaken || !sameTypes(env.Types, w.b.env.Types) {
+	if fn != w.fn || !sameTypes(env.Types, w.b.env.Types) {
 		return false
 	}
 	f, ok := w.local.Node.(*ast.Function)
 	if !ok {
 		return false
 	}
-	fixed := true
+	fixed, guarded := true, fn == w.running
+	var path []ast.Node
 	ast.Inspect(f, func(n ast.Node) bool {
+		if n == nil {
+			path = path[:len(path)-1]
+			return false
+		}
 		if !fixed {
 			return false
+		}
+		// Either the call itself or an earlier return can be conditional.
+		if _, ret := n.(*ast.Return); !guarded && (ret || n == call) {
+			guarded = conditionalPath(path, n)
+			if n == call && !guarded {
+				fixed = false
+				return false
+			}
 		}
 		switch x := n.(type) {
 		case *ast.AssignPattern, *ast.MemberSelect:
@@ -493,11 +449,41 @@ func (w *constantReferences) repeatedBody(fn *Symbol, env *Env, call *ast.Call) 
 				break
 			}
 			helper := calledByName(w.local, x)
-			fixed = helper != nil && w.b.m.dependsOn(helper, true).fixed()
+			// Multiple self calls may supply different values. Each
+			// site still checks its own arguments and return type.
+			fixed = helper == fn && len(env.Types) == 0 || helper != nil && w.b.m.dependsOn(helper, true).fixed()
+		}
+		if fixed {
+			path = append(path, n)
 		}
 		return fixed
 	})
-	return fixed
+	return fixed && guarded
+}
+
+// conditionalPath recognizes branches without evaluating conditions
+// or running skipped code (LRM 11.4.11, 12.4, 12.5, 12.7).
+func conditionalPath(path []ast.Node, child ast.Node) bool {
+	for i := len(path) - 1; i >= 0; i-- {
+		switch x := path[i].(type) {
+		case *ast.If:
+			if child == x.Then || child == x.Else {
+				return true
+			}
+		case *ast.Conditional:
+			if child == x.Then || child == x.Else {
+				return true
+			}
+		case *ast.CaseItem, *ast.While, *ast.Repeat, *ast.For, *ast.Foreach:
+			return true
+		case *ast.Binary:
+			if child == x.Y && (x.Op == "&&" || x.Op == "||") {
+				return true
+			}
+		}
+		child = path[i]
+	}
+	return false
 }
 
 func (w *constantReferences) walk(s *Scope, root ast.Node) {
@@ -521,14 +507,6 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 		}
 		var sym *Symbol
 		switch x := n.(type) {
-		case *ast.Conditional:
-			w.branches(s, x.Cond, x.Then, x.Else)
-			return false
-		case *ast.If:
-			if x.Pattern == nil && x.Guard == nil {
-				w.branches(s, x.Cond, x.Then, x.Else)
-				return false
-			}
 		case *ast.Block:
 			if w.classCall && x.Fork {
 				b.errorf(diag.CodeNotConstant, "13.4.3", x.Pos(), "fork is not allowed in a constant function")

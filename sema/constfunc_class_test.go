@@ -629,16 +629,20 @@ func TestSkippedClassCall(t *testing.T) {
   endclass
 endmodule`
 		for _, qualifier := range []string{"T", "H"} {
+			clause := tc.clause
+			if tc.method == "" && qualifier == "H" {
+				clause = "13.5" // missing function named directly
+			}
 			m, c := model(t, strings.ReplaceAll(source, "T::", qualifier+"::"))
 			top := defScope(t, m, c, "top")
 			for _, expr := range []string{"C#(H)::f()", "C#(H)::g()", "D#(H)::f()"} {
 				got, ds := m.Eval(top, parseExprText(t, expr), nil)
-				if tc.clause == "" {
+				if clause == "" {
 					if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
 						t.Errorf("%s:: in %s %s got %v %v, want 3", qualifier, expr, tc.method, got, ds)
 					}
-				} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != tc.clause {
-					t.Errorf("%s:: in %s %s got %v %v, want error citing %s", qualifier, expr, tc.method, got, ds, tc.clause)
+				} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != clause {
+					t.Errorf("%s:: in %s %s got %v %v, want error citing %s", qualifier, expr, tc.method, got, ds, clause)
 				}
 			}
 		}
@@ -788,15 +792,22 @@ endmodule`)
 func TestRecursiveClassHelperBaseCase(t *testing.T) {
 	m, c := model(t, `module top;
   class H; static function int p(); return $urandom(); endfunction static function int one(); return 1; endfunction endclass
-  class R #(int i=0);
+  class R #(bit [12:0] i=0);
     static function int f(); return i<=0 ? 1 : i*R#(i-1)::f(); endfunction
     static function int g(); if (i>0) return i*R#(i-1)::g(); else return 1; endfunction
     static function int h(); if (i<=0) return H::one(); return i*R#(i-1)::h()+$clog2(1); endfunction
+    static function int negated(); if (!i) return 1; return i*R#(i-1)::negated(); endfunction
+    static function int blocked(); if (i==0) begin return 1; end return i*R#(i-1)::blocked(); endfunction
+    static function int cases(); case(i) 0: return 1; default: return i*R#(i-1)::cases(); endcase endfunction
+    static function int fib(); if (i<=1) return i; return R#(i-1)::fib()+R#(i-2)::fib(); endfunction
     static function int bad(); return i<=0 ? 1 : H::p()+R#(i-1)::bad(); endfunction
   endclass
+  function automatic int wrapper();
+    return R#(4)::f()+R#(4)::negated()+R#(4)::blocked()+R#(4)::cases();
+  endfunction
 endmodule`)
 	top := defScope(t, m, c, "top")
-	for _, fn := range []string{"f", "g", "h"} {
+	for _, fn := range []string{"f", "g", "h", "negated", "blocked", "cases"} {
 		for arg, want := range map[string]int64{"0": 1, "4": 24} {
 			expr := "R#(" + arg + ")::" + fn + "()"
 			got, ds := m.Eval(top, parseExprText(t, expr), nil)
@@ -805,7 +816,15 @@ endmodule`)
 			}
 		}
 	}
-	got, ds := m.Eval(top, parseExprText(t, "R#(0)::bad()"), nil)
+	got, ds := m.Eval(top, parseExprText(t, "wrapper()"), nil)
+	if n, ok := got.Int64(); !ok || n != 96 || len(ds) != 0 {
+		t.Errorf("wrapper got %v %v, want 96", got, ds)
+	}
+	got, ds = m.Eval(top, parseExprText(t, "R#(4)::fib()"), nil)
+	if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+		t.Errorf("fib got %v %v, want 3", got, ds)
+	}
+	got, ds = m.Eval(top, parseExprText(t, "R#(0)::bad()"), nil)
 	if !got.Invalid() || len(ds) == 0 || ds[0].Clause != "13.4.3" {
 		t.Errorf("skipped helper got %v %v, want nonconstant call", got, ds)
 	}
