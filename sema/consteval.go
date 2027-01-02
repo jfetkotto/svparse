@@ -1024,6 +1024,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 			return b.constLimitAt(decl.DefaultExpr, t)
 		}
 	}
+	if sym.Scope != nil && sym.Scope.Kind == ScopeClass {
+		defer b.inClassArgument()()
+	}
 	info := b.paramBound(sym, decl)
 	if stopped(info.typ) || env.open && openSize(info.typ) {
 		return b.noValue()

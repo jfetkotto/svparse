@@ -1928,6 +1928,14 @@ note under it. The history of how v2.0.1 was built is in git.
       `logic [n-1:0] v;` has the shape of the defaults where the class is only
       looked at as it is declared, by an editor or for a class no instance
       uses (LRM 8.25). Nothing is reported from it. Already so on devel.
+- [ ] `bugfix/nonlocal-statics-in-constant-functions`: class parameter
+      evaluation now rejects a function reading a static property (LRM
+      13.4.3). Outside class parameter evaluation the interpreter still
+      permits work on class statics, including the constructor counter in
+      `TestConstantFunctionClasses` and `TestStaticWritesAreNotMemoised`.
+      Review these uses together. A selected default `M=f()` whose
+      function reads a static also goes unreported when no use needs its
+      value, as on devel.
 - [ ] `bugfix/static-property-of-another-specialization`: a constant function
       that reads or writes a static property of another specialization
       (`C#(3)::count`), or calls a method on an object of one, has no value

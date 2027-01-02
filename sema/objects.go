@@ -378,6 +378,9 @@ func (b *binder) staticValue(at ast.Expr, sym *Symbol) (Const, bool) {
 	if env.cur == nil {
 		return b.notConst("11.2.1", at, "%q is not a constant", sym.Name)
 	}
+	if b.classArgument {
+		return b.notConst("13.4.3", at, "static property %q is not local to the constant function", sym.Name)
+	}
 	if v, ok := env.statics[sym]; ok {
 		return v, true
 	}

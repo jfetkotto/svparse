@@ -97,6 +97,9 @@ type binder struct {
 	// constancy. A name its specialization cannot bind may be inherited
 	// through a type parameter (LRM 8.25). See CheckDeclaration.
 	methodDefault bool
+	// classArgument follows a class parameter initializer into its calls,
+	// where static properties are nonlocal variables (LRM 13.4.3).
+	classArgument bool
 	// operands holds the replications met as an operand in braces, which judge a
 	// multiplier of zero (see join).
 	operands map[*ast.Replicate]bool

@@ -187,7 +187,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	if memo {
 		var res Const
 		var hit bool
-		if res, key, hit = env.memoLookup(sym, actual); hit {
+		if res, key, hit = env.memoLookup(sym, actual, b.classArgument); hit {
 			env.steps++ // a loop of cached calls still pays for them
 			if env.steps > env.MaxSteps {
 				env.limit = true

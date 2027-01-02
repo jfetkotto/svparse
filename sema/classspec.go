@@ -121,10 +121,15 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 	}
 	// tell reports why a parameter has no value or type, which is said here, as
 	// nothing is made for a use to say it of: what is wrong with the one that
-	// is written, or a default that needs itself.
+	// is written, or a default that needs itself or calls a function
+	// that cannot be constant (LRM 13.4.3).
 	tell := func(by *binder) {
+		if !chain.reports || chain.unsure {
+			return
+		}
 		for _, d := range by.diags() {
-			if (d.Code == diag.CodeCircularParameter || d.Severity == diag.Error && by == here) && chain.reports && !chain.unsure {
+			badCall := d.Code == diag.CodeNotConstant && d.Clause == "13.4.3"
+			if d.Code == diag.CodeCircularParameter || badCall || d.Severity == diag.Error && by == here {
 				b.set.Add(d)
 			}
 		}
@@ -244,6 +249,14 @@ func (b *binder) making(cs *Scope) bool {
 	return false
 }
 
+// inClassArgument limits the static-property restriction to the class
+// parameter being evaluated, across calls and changes of environment.
+func (b *binder) inClassArgument() func() {
+	saved := b.classArgument
+	b.classArgument = true
+	return func() { b.classArgument = saved }
+}
+
 // classValueOverride evaluates e, written where b is, as the value given to
 // the value parameter psym, declared as p in the class scope cs. A parameter
 // with an explicit type is given its value as by an assignment to that type
@@ -255,6 +268,7 @@ func (b *binder) making(cs *Scope) bool {
 // quiet binder in the class's scope with no environment; env holds the
 // values of the parameters before psym, for a type that names them.
 func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Parameter, e ast.Expr, env *Env) (c Const, vt Type, ok bool, bad []diag.Diagnostic) {
+	defer b.inClassArgument()()
 	cs := inside.scope
 	if p.Type.Name != "" || len(p.Type.PackedDims) > 0 {
 		var target Type

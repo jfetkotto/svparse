@@ -162,3 +162,45 @@ endmodule`
 		}
 	}
 }
+
+// The restriction on nonlocal variables follows calls made for a class
+// parameter, including calls through localparams (LRM 13.4.3).
+func TestNestedDefaultMethod(t *testing.T) {
+	const prefix = `class A #(int N=3);
+  static int z=5;
+  static function int g(); return z; endfunction
+  static function int f(); return g(); endfunction
+  static function int size(); return $bits(z); endfunction
+  static function int width(); return N; endfunction
+  static function int shadow(); int z=4; return z; endfunction
+`
+	const suffix = `); typedef bit [M:1] V; endclass
+endclass
+module top;
+  A#(9)::C#(`
+	for _, tc := range []struct{ expr, arg, width string }{
+		{"g()", "", ""}, {"f()", ".M()", ""}, {"K", "", ""},
+		{"f()", "7", "7"}, {"size()", "", "32"}, {"width()", "", "9"}, {"shadow()", "", "4"},
+	} {
+		width := tc.width
+		if width == "" {
+			width = "5"
+		}
+		via := ""
+		if tc.expr == "K" {
+			via = "localparam int K=f(); "
+		}
+		src := prefix + via + "class C #(int M=" + tc.expr + suffix + tc.arg + `)::V x;
+  localparam int SIZE=$bits(x);
+  if (SIZE==` + width + `) begin:matched wire v; end
+endmodule`
+		d, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+		if tc.width == "" {
+			if tree(d) != "top : top\n" || len(ds) != 1 || ds[0].Code != diag.CodeNotConstant || ds[0].Clause != "13.4.3" {
+				t.Errorf("%v: %s%v", tc, tree(d), ds)
+			}
+		} else if tree(d) != "top : top\n  matched\n" || len(ds) != 0 {
+			t.Errorf("%v: %s%v", tc, tree(d), ds)
+		}
+	}
+}
