@@ -136,20 +136,27 @@ func (b *binder) typeParameterMethod(param *Symbol, f *ast.ScopedName) (*Symbol,
 		return nil, nil
 	}
 	cl, _ := t.(*Class)
-	return b.constantMethod(cl, f), cl
+	return b.constantMethod(cl, f, nil), cl
 }
 
 // constantMethod applies the same restrictions to J::p and T::p when
 // T denotes J (LRM 8.18, 8.23, 13.4.3).
-func (b *binder) constantMethod(cl *Class, f *ast.ScopedName) *Symbol {
+// A direct call also gets the ordinary name check's diagnostic (LRM 13.5).
+func (b *binder) constantMethod(cl *Class, f *ast.ScopedName, direct *ast.Call) *Symbol {
 	var sym *Symbol
 	if cl != nil {
 		sym = b.classMember(cl, f.Name)
 	}
-	if sym == nil && methodTypeParameter(b.scope, f) == nil {
-		path, _ := scopedPath(f)
-		b.missingScopedFunction(f, path)
-		return nil
+	if direct != nil {
+		if sym == nil {
+			path, _ := scopedPath(f)
+			b.missingScopedFunction(f, path)
+			return nil
+		}
+		if notCallable(sym) {
+			b.notCallable(direct)
+			return nil
+		}
 	}
 	if sym == nil || sym.Kind != SymFunction || !isStaticMethod(sym) {
 		b.errorf(diag.CodeClassRule, "8.23", f.Pos(), "%q does not name a static function", ast.ExprString(f))

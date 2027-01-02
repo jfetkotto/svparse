@@ -385,7 +385,7 @@ func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Class) 
 			} else {
 				path, _ := scopedPath(f)
 				cl = b.exprScope(f, path)
-				fn = b.constantMethod(cl, f)
+				fn = b.constantMethod(cl, f, call)
 			}
 			if fn == nil {
 				w.bad = call
@@ -407,58 +407,41 @@ func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Class) 
 	return fn, nil
 }
 
-// repeatedBody avoids expanding every value specialization of a recursive
-// method. Each actual call checks its own body (LRM 13.4.3). A helper
-// reached only by the reference walk must keep the work limit for an
-// unconditional cycle. Follow any call whose types, helpers or pattern
-// keys can change with specialization (LRM 8.25, 10.9).
+// repeatedBody stops a recursive edge with unchanged type arguments.
+// Each actual call checks its own value specialization (LRM 8.25,
+// 13.4.3). We still visit distinct helpers, call arguments and the
+// rest of the body. A helper reached only by the reference walk keeps
+// the work limit for unconditional recursion across specializations.
 func (w *constantReferences) repeatedBody(fn *Symbol, env *Env, call *ast.Call) bool {
 	if fn != w.fn || !sameTypes(env.Types, w.b.env.Types) {
 		return false
+	}
+	if fn == w.running {
+		return true
 	}
 	f, ok := w.local.Node.(*ast.Function)
 	if !ok {
 		return false
 	}
-	fixed, guarded := true, fn == w.running
+	// Either the call itself or an earlier return can be conditional.
 	var path []ast.Node
+	var guarded, done bool
 	ast.Inspect(f, func(n ast.Node) bool {
+		if done {
+			return false
+		}
 		if n == nil {
 			path = path[:len(path)-1]
 			return false
 		}
-		if !fixed {
-			return false
-		}
-		// Either the call itself or an earlier return can be conditional.
-		if _, ret := n.(*ast.Return); !guarded && (ret || n == call) {
+		if _, ret := n.(*ast.Return); ret || n == call {
 			guarded = conditionalPath(path, n)
-			if n == call && !guarded {
-				fixed = false
-				return false
-			}
+			done = guarded || n == call
 		}
-		switch x := n.(type) {
-		case *ast.AssignPattern, *ast.MemberSelect:
-			fixed = false
-		case *ast.Call:
-			if x == call {
-				break
-			}
-			if id, ok := x.Func.(*ast.Ident); ok && isSystemName(id.Name) {
-				break
-			}
-			helper := calledByName(w.local, x)
-			// Multiple self calls may supply different values. Each
-			// site still checks its own arguments and return type.
-			fixed = helper == fn && len(env.Types) == 0 || helper != nil && w.b.m.dependsOn(helper, true).fixed()
-		}
-		if fixed {
-			path = append(path, n)
-		}
-		return fixed
+		path = append(path, n)
+		return !done
 	})
-	return fixed && guarded
+	return guarded
 }
 
 // conditionalPath recognizes branches without evaluating conditions

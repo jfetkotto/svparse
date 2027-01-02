@@ -630,8 +630,8 @@ func TestSkippedClassCall(t *testing.T) {
 endmodule`
 		for _, qualifier := range []string{"T", "H"} {
 			clause := tc.clause
-			if tc.method == "" && qualifier == "H" {
-				clause = "13.5" // missing function named directly
+			if qualifier == "H" && (tc.method == "" || tc.method == "static int bad;") {
+				clause = "13.5" // missing or non-callable direct target
 			}
 			m, c := model(t, strings.ReplaceAll(source, "T::", qualifier+"::"))
 			top := defScope(t, m, c, "top")
@@ -799,15 +799,28 @@ func TestRecursiveClassHelperBaseCase(t *testing.T) {
     static function int negated(); if (!i) return 1; return i*R#(i-1)::negated(); endfunction
     static function int blocked(); if (i==0) begin return 1; end return i*R#(i-1)::blocked(); endfunction
     static function int cases(); case(i) 0: return 1; default: return i*R#(i-1)::cases(); endcase endfunction
+    static function int member();
+      struct packed { int k; } z; z.k=1;
+      if (!i) return z.k; return i*R#(i-1)::member();
+    endfunction
+    static function int pattern();
+      int z[1]='{1};
+      if (!i) return z[0]; return i*R#(i-1)::pattern();
+    endfunction
+    static function int one(); return i+1; endfunction
+    static function int helper(); if (!i) return one(); return i*R#(i-1)::helper(); endfunction
     static function int fib(); if (i<=1) return i; return R#(i-1)::fib()+R#(i-2)::fib(); endfunction
     static function int bad(); return i<=0 ? 1 : H::p()+R#(i-1)::bad(); endfunction
   endclass
+  function automatic int locals();
+    return R#(4)::member()+R#(4)::pattern()+R#(4)::helper();
+  endfunction
   function automatic int wrapper();
     return R#(4)::f()+R#(4)::negated()+R#(4)::blocked()+R#(4)::cases();
   endfunction
 endmodule`)
 	top := defScope(t, m, c, "top")
-	for _, fn := range []string{"f", "g", "h", "negated", "blocked", "cases"} {
+	for _, fn := range []string{"f", "g", "h", "negated", "blocked", "cases", "member", "pattern", "helper"} {
 		for arg, want := range map[string]int64{"0": 1, "4": 24} {
 			expr := "R#(" + arg + ")::" + fn + "()"
 			got, ds := m.Eval(top, parseExprText(t, expr), nil)
@@ -820,6 +833,10 @@ endmodule`)
 	if n, ok := got.Int64(); !ok || n != 96 || len(ds) != 0 {
 		t.Errorf("wrapper got %v %v, want 96", got, ds)
 	}
+	got, ds = m.Eval(top, parseExprText(t, "locals()"), nil)
+	if n, ok := got.Int64(); !ok || n != 72 || len(ds) != 0 {
+		t.Errorf("locals got %v %v, want 72", got, ds)
+	}
 	got, ds = m.Eval(top, parseExprText(t, "R#(4)::fib()"), nil)
 	if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
 		t.Errorf("fib got %v %v, want 3", got, ds)
@@ -827,5 +844,24 @@ endmodule`)
 	got, ds = m.Eval(top, parseExprText(t, "R#(0)::bad()"), nil)
 	if !got.Invalid() || len(ds) == 0 || ds[0].Clause != "13.4.3" {
 		t.Errorf("skipped helper got %v %v, want nonconstant call", got, ds)
+	}
+}
+
+// A recursive helper can change the type selecting another method.
+// The skipped specialization still needs its own checks (LRM 8.25, 13.4.3).
+func TestRecursiveClassHelperChangesType(t *testing.T) {
+	m, c := model(t, `module top;
+  class Good; static function int p(); return 3; endfunction endclass
+  class Bad; static function int p(); return $urandom(); endfunction endclass
+  class R #(type T=Good);
+    static function int f();
+      if (0) return R#(Bad)::f();
+      return T::p();
+    endfunction
+  endclass
+endmodule`)
+	got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "R#(Good)::f()"), nil)
+	if !got.Invalid() || len(ds) == 0 || ds[0].Clause != "13.4.3" {
+		t.Errorf("skipped specialization got %v %v, want nonconstant call", got, ds)
 	}
 }
