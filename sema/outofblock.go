@@ -163,6 +163,8 @@ type constantReferences struct {
 	seen     map[*Symbol]bool
 	todo     []*Symbol
 	local    *Scope
+	fn       *Symbol
+	targets  map[*ast.AssignPattern]Type
 	bad      ast.Expr
 	variable *Symbol
 }
@@ -170,7 +172,7 @@ type constantReferences struct {
 // function checks defaults at the declaration and locals in the definition
 // (LRM 8.24, 13.5.3).
 func (w *constantReferences) function(sym *Symbol, fn *ast.Function, body *Scope) {
-	w.local = body
+	w.local, w.fn = body, sym
 	args := formalArgs(sym)
 	for i := range args {
 		if args[i].DefaultExpr != nil {
@@ -185,22 +187,87 @@ func (w *constantReferences) function(sym *Symbol, fn *ast.Function, body *Scope
 	}
 }
 
+// target remembers the type supplied by a pattern's context (LRM 10.9).
+// Only a pattern needs it. Ordinary expressions in skipped branches are
+// inspected without binding or evaluating them.
+func (w *constantReferences) target(e ast.Expr, t Type) {
+	if p, ok := unparen(e).(*ast.AssignPattern); ok {
+		if w.targets == nil {
+			w.targets = make(map[*ast.AssignPattern]Type)
+		}
+		w.targets[p] = Resolve(t)
+	}
+}
+
+// pattern passes each nested pattern the type of its element or field.
+// A bare key names a field in a structure, but may be a variable used as
+// an index in an array (LRM 10.9.1, 10.9.2).
+func (w *constantReferences) pattern(s *Scope, p *ast.AssignPattern) {
+	b := w.it.b
+	t := w.targets[p]
+	if p.Type != nil {
+		b.withScope(s, func() { t = Resolve(b.typeFromName(p.Type)) })
+	}
+	elem, _, _ := arrayElemIndex(t)
+	var fields []Member
+	switch t := t.(type) {
+	case *PackedArray:
+		elem = t.Elem
+	case *Struct:
+		fields = t.Members
+	case *Union:
+		fields = t.Members
+	}
+	for i, item := range p.Items {
+		value, target := item, elem
+		if pi, ok := item.(*ast.PatternItem); ok {
+			value = pi.Value
+			if pi.Key != nil && (indexedByKey(t) || !keyIsName(pi.Key)) {
+				w.walk(s, pi.Key)
+			}
+			if id, ok := pi.Key.(*ast.Ident); ok {
+				for _, f := range fields {
+					if sameName(f.Name, id.Name) {
+						target = f.Type
+						break
+					}
+				}
+			}
+		} else if i < len(fields) {
+			target = fields[i].Type
+		}
+		w.target(value, target)
+		w.walk(s, value)
+	}
+}
+
+// called resolves a type parameter qualifier in the specialization of the
+// constant call. Its default may name a different function (LRM 6.20.3, 8.25).
+func (w *constantReferences) called(s *Scope, call *ast.Call) *Symbol {
+	if f, ok := call.Func.(*ast.ScopedName); ok {
+		if id, ok := f.Scope.(*ast.Ident); ok {
+			if t := s.Lookup(id.Name).Symbol; t != nil && t.Kind == SymTypeParam {
+				b := w.it.b
+				if cl, ok := Resolve(b.typeParamType(t)).(*Class); ok {
+					if member := b.classMember(cl, f.Name); member != nil && member.Kind == SymFunction {
+						return member
+					}
+				}
+				return nil
+			}
+		}
+	}
+	return calledByName(s, call)
+}
+
 func (w *constantReferences) walk(s *Scope, root ast.Node) {
 	if root == nil || w.bad != nil {
 		return
 	}
-	it := w.it
-	b := it.b
-	// A bare key names a member in a structure pattern, but may read
-	// a variable as an index in an array pattern (LRM 10.9.1, 10.9.2).
-	var array *ast.AssignPattern
-	declared := func(e ast.Expr, t *ast.Type, dims []ast.Dim) {
-		if p, ok := unparen(e).(*ast.AssignPattern); ok {
-			b.withScope(s, func() {
-				if len(dims) > 0 || indexedByKey(b.resolveType(t)) {
-					array = p
-				}
-			})
+	b := w.it.b
+	declared := func(scope *Scope, e ast.Expr, a *ast.Type, dims []ast.Dim) {
+		if _, ok := unparen(e).(*ast.AssignPattern); ok {
+			b.withScope(scope, func() { w.target(e, b.varType(a, dims)) })
 		}
 	}
 	ast.Inspect(root, func(n ast.Node) bool {
@@ -214,48 +281,40 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 		var sym *Symbol
 		switch x := n.(type) {
 		case *ast.Variable:
-			declared(x.InitialExpr, &x.Type, x.UnpackedDims)
+			declared(s, x.InitialExpr, &x.Type, x.UnpackedDims)
 		case *ast.Arg:
-			declared(x.DefaultExpr, &x.Type, x.UnpackedDims)
+			declared(s, x.DefaultExpr, &x.Type, x.UnpackedDims)
 		case *ast.Return:
-			if w.local.Node == it.fn && indexedByKey(it.retType) {
-				array, _ = unparen(x.Value).(*ast.AssignPattern)
+			if _, ok := unparen(x.Value).(*ast.AssignPattern); ok {
+				w.target(x.Value, b.returnType(w.fn))
 			}
 		case *ast.Assign:
-			if p, ok := unparen(x.RHS).(*ast.AssignPattern); ok {
-				if id, ok := unparen(x.LHS).(*ast.Ident); ok {
-					if v := s.valueAt(id.Name, id.Pos(), id); v != nil && indexedByKey(b.typeOfSymbol(v)) {
-						array = p
-					}
-				}
-			}
-		case *ast.AssignPattern:
-			if x.Type != nil {
+			if _, ok := unparen(x.RHS).(*ast.AssignPattern); ok {
 				b.withScope(s, func() {
-					if indexedByKey(b.typeFromName(x.Type)) {
-						array = x
+					if lhs := b.bindSelf(x.LHS); lhs != nil {
+						w.target(x.RHS, lhs.Type())
 					}
 				})
 			}
-			if array == x {
-				for _, item := range x.Items {
-					if pi, ok := item.(*ast.PatternItem); ok && pi.Key != nil && keyIsName(pi.Key) {
-						w.walk(s, pi.Key)
-						if w.bad != nil {
-							return false
-						}
+		case *ast.AssignPattern:
+			w.pattern(s, x)
+			return false
+		case *ast.Call:
+			if fn := w.called(s, x); fn != nil {
+				if !w.seen[fn] {
+					w.seen[fn] = true
+					w.todo = append(w.todo, fn)
+				}
+				formals := formalArgs(fn)
+				for i, arg := range x.Args {
+					if named, ok := arg.(*ast.NamedArg); ok {
+						i, arg = formalIndex(formals, named.Name), named.Value
+					}
+					if i >= 0 && i < len(formals) {
+						a := &formals[i]
+						declared(fn.Scope, arg, &a.Type, a.UnpackedDims)
 					}
 				}
-			}
-		case *ast.PatternItem:
-			if x.Key != nil && keyIsName(x.Key) {
-				w.walk(s, x.Value)
-				return false
-			}
-		case *ast.Call:
-			if fn := calledByName(s, x); fn != nil && !w.seen[fn] {
-				w.seen[fn] = true
-				w.todo = append(w.todo, fn)
 			}
 		case *ast.Ident:
 			sym = s.valueAt(x.Name, x.Pos(), x)

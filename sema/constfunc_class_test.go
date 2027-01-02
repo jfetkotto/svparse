@@ -343,3 +343,74 @@ endmodule`)
 		})
 	}
 }
+
+// LRM 10.9.1 and 10.9.2 give the same name different meanings in a
+// nested assignment pattern according to the target of each item.
+func TestExternSkippedPatternTypes(t *testing.T) {
+	for _, tc := range []struct {
+		name, stmt string
+		field      bool
+	}{
+		{"argument", "return h('{z:1,default:2});", false},
+		{"named argument", "return h(.a('{z:1,default:2}));", false},
+		{"nested", "int a[1][2]='{'{z:1,default:2}}; return 0;", false},
+		{"field assignment", "S a; a.v='{z:1,default:2}; return 0;", false},
+		{"nested field", "S a='{v:'{z:1,default:2}}; return 0;", false},
+		{"helper result", "V a=values(); return 0;", false},
+		{"struct argument", "return field('{z:1,default:2});", true},
+		{"nested struct", "P a[1]='{'{z:1,default:2}}; return 0;", true},
+	} {
+		for _, decl := range []string{"int", "localparam int"} {
+			t.Run(tc.name+"/"+decl, func(t *testing.T) {
+				m, c := model(t, `module top;
+  `+decl+` z=0;
+  typedef int V[2];
+  typedef struct {int v[2];} S;
+  typedef struct {int z; int b;} P;
+  function automatic int h(int a[2]); return a[0]; endfunction
+  function automatic int field(P a); return a.z; endfunction
+  function automatic V values(); return '{z:1,default:2}; endfunction
+  class C; extern static function int f(int x=3); endclass
+  function int C::f(int x);
+    if (!x) begin `+tc.stmt+` end
+    return x;
+  endfunction
+endmodule`)
+				got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "C::f()"), nil)
+				if decl == "int" && !tc.field {
+					if len(ds) == 0 || ds[0].Clause != "13.4.3" {
+						t.Fatalf("expected a nonlocal reference, got %v %v", got, ds)
+					}
+				} else if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 3", got, ds)
+				}
+			})
+		}
+	}
+}
+
+// A call in a skipped branch must be constant for the type actually
+// supplied to the class (LRM 6.20.3, 13.4.3).
+func TestExternSkippedTypeParameterCall(t *testing.T) {
+	m, c := model(t, `module top;
+  int z=0;
+  class H; static function int h(); return z; endfunction endclass
+  class J; static function int h(); return 3; endfunction endclass
+  class C #(type T=J); extern static function int f(int x=3); endclass
+  function int C::f(int x);
+    if (!x) return T::h();
+    return x;
+  endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, typ := range []string{"J", "H", "J"} {
+		got, ds := m.Eval(top, parseExprText(t, "C#("+typ+")::f()"), nil)
+		if typ == "H" {
+			if len(ds) == 0 || ds[0].Clause != "13.4.3" {
+				t.Fatalf("expected a nonlocal reference, got %v %v", got, ds)
+			}
+		} else if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+			t.Fatalf("got %v %v, want 3", got, ds)
+		}
+	}
+}
