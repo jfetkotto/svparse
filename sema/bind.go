@@ -494,8 +494,15 @@ func (b *binder) nameOf(e ast.Expr, sym *Symbol) BoundExpr {
 
 func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	if b.env != nil && b.env.cur != nil {
-		if sym, _ := b.scopedOperand(b.scope, e); sym != nil && isMethod(sym) {
-			return b.bindCall(bareMethodCall(e))
+		if sym, t := b.scopedOperand(b.scope, e); sym != nil {
+			if isMethod(sym) {
+				return b.bindCall(bareMethodCall(e))
+			}
+			// T::k takes both its type and value from the actual class
+			// specialization, including inherited constants (LRM 8.23, 8.25).
+			if cl, ok := t.(*Class); ok && (sym.Kind == SymParameter || sym.Kind == SymEnumMember) {
+				return b.nameIn(cl, e, sym)
+			}
 		}
 	}
 	path, ok := scopedPath(e)

@@ -1044,3 +1044,60 @@ endmodule`)
 		}
 	}
 }
+
+// A class constant selected through T keeps its declaring specialization
+// in both inline and out-of-block methods (LRM 8.23, 8.25, 13.4.3).
+func TestClassTypeParameterConstants(t *testing.T) {
+	m, c := model(t, `module top;
+ class H #(int N=3);
+   localparam logic signed [N-1:0] mask=-1;
+   localparam logic [3:0] data=4'b10xz;
+   typedef enum int {first=N+2, second} code_t;
+   code_t code;
+ endclass
+ class J extends H#(9); endclass
+ class K extends J; localparam int second=23; endclass
+ class C #(type T=J);
+   static function int f();
+     if (T::mask < 0 && T::data === 4'b10xz) return $bits(T::mask);
+     return 0;
+   endfunction
+   extern static function int g();
+ endclass
+ function int C::g(); return T::N + T::second; endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		expr string
+		want int64
+	}{
+		{"C#()::f()", 9}, {"C#(H#(4))::f()", 4},
+		{"C#()::g()", 21}, {"C#(H#(4))::g()", 11}, {"C#(K)::g()", 32},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if n, ok := got.Int64(); !ok || n != tc.want || len(ds) != 0 {
+			t.Errorf("%s got %v %v, want %d", tc.expr, got, ds, tc.want)
+		}
+	}
+}
+
+// A default supplying a constant cannot stand in for an invalid actual
+// or make a circular reference evaluable (LRM 8.23, 8.25, 13.4.3).
+func TestInvalidClassTypeParameterConstants(t *testing.T) {
+	m, c := model(t, `module top;
+ class J; localparam int h=7; endclass
+ class C #(type T=J);
+   static function int f(); return T::h; endfunction
+ endclass
+ class Missing; endclass
+ class Property; static int h=5; endclass
+ class Cycle; localparam int h=C#(Cycle)::f(); endclass
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, typ := range []string{"int", "Missing", "Property", "Cycle"} {
+		expr := "C#(" + typ + ")::f()"
+		if got, ds := m.Eval(top, parseExprText(t, expr), nil); !got.Invalid() {
+			t.Errorf("%s got %v %v, want no value", expr, got, ds)
+		}
+	}
+}
