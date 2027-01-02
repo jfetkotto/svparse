@@ -242,6 +242,9 @@ func (w *dependWalk) walk(s *Scope, n ast.Node) {
 		if t, ok := x.(*ast.Type); ok && t.InterfacePort != "" {
 			w.away = true
 		}
+		if f, ok := x.(*ast.ScopedName); ok && !w.classCall {
+			w.classCall = possibleMethod(s, f)
+		}
 		if call, ok := x.(*ast.Call); ok && !w.classCall {
 			if f, ok := call.Func.(*ast.ScopedName); ok {
 				w.classCall = w.m.classCallScope(s, f) != nil

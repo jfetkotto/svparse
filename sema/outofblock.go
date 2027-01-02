@@ -194,7 +194,7 @@ type referenceCall struct {
 	env    *Env
 	body   *ast.Function
 	parent *referenceCall
-	via    *ast.Call
+	via    ast.Expr
 	depth  int
 }
 
@@ -231,7 +231,7 @@ func (seen checkedReferences) lookup(sym *Symbol, env *Env) (specKey, bool) {
 }
 
 // enqueue bounds even a chain of specializations that never repeats.
-func (w *constantReferences) enqueue(sym *Symbol, env *Env, via *ast.Call) bool {
+func (w *constantReferences) enqueue(sym *Symbol, env *Env, via ast.Expr) bool {
 	k, ok := w.seen.lookup(sym, env)
 	if ok {
 		return true
@@ -300,6 +300,8 @@ func (w *constantReferences) needsTarget(s *Scope, e ast.Expr) bool {
 	switch x := unparen(e).(type) {
 	case *ast.AssignPattern:
 		return true
+	case *ast.ScopedName:
+		return possibleMethod(s, x)
 	case *ast.Call:
 		f, ok := x.Func.(*ast.ScopedName)
 		return ok && w.b.m.classCallScope(s, f) != nil
@@ -309,7 +311,7 @@ func (w *constantReferences) needsTarget(s *Scope, e ast.Expr) bool {
 
 func (w *constantReferences) target(e ast.Expr, t Type) {
 	switch x := unparen(e).(type) {
-	case *ast.AssignPattern, *ast.Call:
+	case *ast.AssignPattern, *ast.Call, *ast.ScopedName:
 		if w.targets == nil {
 			w.targets = make(map[ast.Expr]Type)
 		}
@@ -379,7 +381,7 @@ func allowedSystemCall(name string, statement bool) bool {
 // checkClassCall checks the specialized input and returned value types
 // for assignment compatibility (LRM 6.22.3, 13.5.1). Keep nested calls
 // optional and never evaluate the arguments here (see bindOptional).
-func (w *constantReferences) checkClassCall(call *ast.Call, fn *Symbol, cl *Class, statement bool) bool {
+func (w *constantReferences) checkClassCall(call *ast.Call, source ast.Expr, fn *Symbol, cl *Class, statement bool) bool {
 	b := w.b
 	if !b.checkArguments(call, fn, nil) {
 		return false
@@ -395,7 +397,7 @@ func (w *constantReferences) checkClassCall(call *ast.Call, fn *Symbol, cl *Clas
 		result := b.returnTypeIn(cl, fn, call.Pos())
 		if Resolve(result) == Void {
 			b.errorf(diag.CodeInvalidExpression, "13.4.1", call.Pos(), "void function %q cannot be used as an expression", fn.Name)
-		} else if target := w.targets[call]; target != nil {
+		} else if target := w.targets[source]; target != nil {
 			b.checkAssignTypes(target, call, result)
 		}
 	}
@@ -466,7 +468,7 @@ func (w *constantReferences) repeatedBody(next *referenceCall) bool {
 	return false
 }
 
-func conditionalCall(f *ast.Function, call *ast.Call) bool {
+func conditionalCall(f *ast.Function, call ast.Expr) bool {
 	// Either the call itself or an earlier return can be conditional.
 	var path []ast.Node
 	var guarded, done bool
@@ -533,7 +535,20 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			return false
 		}
 		var sym *Symbol
-		switch x := n.(type) {
+		node := n
+		if f, ok := n.(*ast.ScopedName); ok {
+			var cl *Class
+			sym, cl = b.scopedOperand(s, f)
+			if sym == nil && cl != nil {
+				b.errorf(diag.CodeUndeclared, "8.23", f.Pos(), "class %s has no member %q", cl.Name, f.Name)
+				w.bad = f
+				return false
+			}
+			if sym != nil && isMethod(sym) {
+				node = bareMethodCall(f)
+			}
+		}
+		switch x := node.(type) {
 		case *ast.Block:
 			if w.classCall && x.Fork {
 				b.errorf(diag.CodeNotConstant, "13.4.3", x.Pos(), "fork is not allowed in a constant function")
@@ -582,7 +597,15 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			if env == nil {
 				return true
 			}
-			if !w.enqueue(fn, env, x) {
+			source := n.(ast.Expr)
+			if source != x && fn == w.fn && sameTypes(env.Types, w.current.env.Types) && sameValues(env.Params, w.current.env.Params) {
+				if decl, ok := fn.Decl.(*ast.Function); ok && decl.ReturnType.Name != "void" {
+					b.errorf(diag.CodeInvalidExpression, "13.5.5", x.Pos(), "a recursive call of %q needs parentheses", fn.Name)
+					w.bad = source
+					return false
+				}
+			}
+			if !w.enqueue(fn, env, source) {
 				w.bad, w.limit = x, true
 				return false
 			}
@@ -598,18 +621,19 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 				}
 			}
 			done()
-			if _, scoped := x.Func.(*ast.ScopedName); !scoped || cl == nil {
+			f, scoped := x.Func.(*ast.ScopedName)
+			if !scoped || cl == nil {
 				return true
 			}
 			// Check references before binding the arguments. An array
 			// pattern key may read a nonlocal variable (LRM 13.4.3).
-			w.walk(s, x.Func)
+			w.walk(s, f.Scope)
 			for _, arg := range x.Args {
 				w.walk(s, arg)
 			}
 			if w.bad == nil {
 				b.withScope(s, func() {
-					if !w.checkClassCall(x, fn, cl, x == statement) {
+					if !w.checkClassCall(x, source, fn, cl, source == statement) {
 						w.bad = x
 					}
 				})
@@ -622,8 +646,6 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 				return false
 			}
 			sym = s.valueAt(x.Name, x.Pos(), x)
-		case *ast.ScopedName:
-			sym = scopedSymbol(s, x)
 		case *ast.MemberSelect:
 			if member := b.m.declaredMember(s, x); member != nil && isStaticProperty(member) {
 				sym = member

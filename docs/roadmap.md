@@ -1949,14 +1949,19 @@ note under it. The history of how v2.0.1 was built is in git.
       The reference walk stops expanding recursive calls with the same
       types at the interpreter depth limit, or earlier when a branching
       recursion uses half the work budget. Also missed on devel.
-- [ ] `bugfix/class-type-parameter-call-without-parentheses`: with
-      `class C #(type T=J)` and a static function `J::h()` returning 3,
-      `return T::h;` in an inline or extern static function leaves
-      `C#(J)::f()` without a value. Slang gives 3. The parentheses are
-      optional here (LRM 13.5.5, A.8.2 footnote 42). Also check a skipped
-      `if (0) return J::p;` when p takes no arguments and calls `$fopen`.
-      Both svparse and slang accept the caller as constant despite the
-      prohibited invocation (LRM 13.4.3, 11.2.1). Already so on devel.
+- [x] `bugfix/class-type-parameter-call-without-parentheses`: evaluate
+      `T::h` and `J::h` with the same defaults and skipped-call checks as
+      `T::h()` and `J::h()` in inline and out-of-block constant functions.
+      Directly recursive nonvoid calls still need parentheses (LRM
+      13.5.5, A.8.2 footnote 42, 13.4.3).
+- [ ] `bugfix/class-type-parameter-constant-members`: in a static function
+      of `class C #(type T=J)`, `return T::h;` has no value when h is a
+      localparam or enum literal. Slang evaluates both (LRM 8.23).
+      Already so on devel.
+- [ ] `bugfix/bits-of-typedef-selected-through-type-parameter`: in a
+      static function, `$bits(T::h)` gives no value when T names a class
+      with `typedef bit [6:0] h;`. Slang gives 7. Check the restriction
+      on selecting a type through T (LRM 8.23, 20.6.2). Already so on devel.
 - [ ] `bugfix/out-of-block-matching-vectors`: the declaration check
       rejects `bit signed [31:0]` for an extern method returning or taking
       `int` even though the two types match (LRM 6.22.1 e, 8.24).

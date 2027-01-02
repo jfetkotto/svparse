@@ -490,6 +490,11 @@ func (b *binder) nameOf(e ast.Expr, sym *Symbol) BoundExpr {
 }
 
 func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
+	if b.env != nil && b.env.cur != nil {
+		if sym, _ := b.scopedOperand(b.scope, e); sym != nil && isMethod(sym) {
+			return b.bindCall(bareMethodCall(e))
+		}
+	}
 	path, ok := scopedPath(e)
 	if !ok {
 		return bad(e)

@@ -923,3 +923,77 @@ endmodule`)
 		}
 	}
 }
+
+// Optional parentheses do not change the selected specialization or
+// the meaning of the function's return variable (LRM 13.5.5, 13.4.1).
+func TestBareConstantClassMethods(t *testing.T) {
+	m, c := model(t, `module top;
+ class H #(int N=3);
+   static function int h(int a=N, int b=2); h=a+b; return h; endfunction
+ endclass
+ class J extends H#(9);
+   localparam int k=1;
+   static function int p(); return k; endfunction
+ endclass
+ class C #(type T=J);
+   static function int f(); return T::h + J::p + J::k; endfunction
+   extern static function int g();
+ endclass
+ function int C::g(); int v=T::h; return v; endfunction
+ class R #(int N=0);
+   static function int f(); if(N==0) return R#(1-N)::f; return N; endfunction
+ endclass
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		expr string
+		want int64
+	}{
+		{"C#(J)::f()", 13}, {"C#(H#(4))::f()", 8}, {"C#(J)::g()", 11}, {"C#(H#(4))::g()", 6},
+		{"C#(J)::g", 11}, {"R#(0)::f()", 1},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if n, ok := got.Int64(); !ok || n != tc.want || len(ds) != 0 {
+			t.Errorf("%s got %v %v, want %d", tc.expr, got, ds, tc.want)
+		}
+	}
+}
+
+// A skipped bare method still has to be a legal constant function call
+// (LRM 13.4.3, 13.5.5). A valid helper alongside it must not hide errors.
+func TestSkippedBareConstantClassMethods(t *testing.T) {
+	for _, tc := range []struct{ method, clause string }{
+		{`static function int p(); return $fopen("test.txt"); endfunction`, "13.4.3"},
+		{"static function int p(int x); return x; endfunction", "13.5.3"},
+		{"local static function int p(); return 4; endfunction", "8.18"},
+		{"function int p(); return 4; endfunction", "8.23"},
+		{"static function void p(); endfunction", "13.4.1"},
+		{"static function string p(); return \"abc\"; endfunction", "6.22.4"},
+		{"", "8.23"},
+	} {
+		source := `module top;
+ class J;
+  static function int h(); return 3; endfunction
+  ` + tc.method + `
+ endclass
+ class C #(type T=J);
+  static function int f(); if(0) return T::p; return T::h; endfunction
+  extern static function int g();
+ endclass
+ function int C::g(); if(0) return T::p; return T::h; endfunction
+endmodule`
+		for _, qualifier := range []string{"J", "T"} {
+			if tc.method == "" && qualifier == "J" {
+				continue
+			}
+			m, c := model(t, strings.ReplaceAll(source, "T::", qualifier+"::"))
+			top := defScope(t, m, c, "top")
+			for _, expr := range []string{"C#(J)::f()", "C#(J)::g()"} {
+				got, ds := m.Eval(top, parseExprText(t, expr), nil)
+				if !got.Invalid() || len(ds) == 0 || ds[0].Clause != tc.clause {
+					t.Errorf("%s:: in %s %v got %v %v, want error citing %s", qualifier, expr, tc, got, ds, tc.clause)
+				}
+			}
+		}
+	}
+}
