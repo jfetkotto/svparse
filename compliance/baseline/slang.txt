@@ -86,3 +86,6 @@ lrm/ch6/6.20.2-unbased-unsized-defparam.sv	false-reject	slang reports the defaul
 lrm/ch13/13.4.3-extern-unused-default.sv	false-accept	slang skips an unused default under 13.5.3. LRM 13.4.3 requires every default of a constant function to be a constant expression.
 lrm/ch13/13.4.3-extern-unused-branch.sv	false-accept	slang skips the untaken branch under 12.4. LRM 13.4.3 forbids references to nonlocal variables throughout a constant function.
 lrm/ch13/13.4.3-skipped-type-parameter-output.sv	false-accept	slang skips the untaken invocation. LRM 13.4.3 forbids invocations of nonconstant functions throughout the caller and excludes functions with output arguments.
+lrm/ch13/13.4.3-skipped-type-parameter-fork.sv	false-accept	slang skips the helper body. LRM 13.4.3 forbids fork constructs in constant functions.
+lrm/ch13/13.4.3-skipped-type-parameter-random.sv	false-accept	slang skips the helper body. LRM 13.4.3 allows only constant system functions, which excludes random numbers under 11.2.1.
+lrm/ch13/13.4.3-skipped-type-parameter-indirect-output.sv	false-accept	slang skips the helper body. LRM 13.4.3 forbids calls to nonconstant functions, including a helper that calls a function with an output argument.

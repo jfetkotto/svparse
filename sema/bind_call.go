@@ -126,16 +126,22 @@ func (b *binder) typeParameterMethod(param *Symbol, f *ast.ScopedName) (*Symbol,
 		b.errorf(diag.CodeClassRule, "8.23", f.Pos(), "%q does not name a static function", ast.ExprString(f))
 		return nil, nil
 	}
-	if !b.specializedAccess(f, cl, sym) {
+	if !b.specializedAccess(f, cl, sym) || !b.constantInputs(f, sym) {
 		return nil, nil
 	}
+	return sym, cl
+}
+
+// constantInputs checks the arguments of helpers reached directly
+// or through another constant function (LRM 13.4.3).
+func (b *binder) constantInputs(f ast.Expr, sym *Symbol) bool {
 	for _, arg := range formalArgs(sym) {
 		if arg.Direction == ast.DirOutput || arg.Direction == ast.DirInout || arg.Direction == ast.DirRef {
 			b.notConst("13.4.3", f, "constant function %q has argument %q with direction %s", sym.Name, arg.Name, arg.Direction)
-			return nil, nil
+			return false
 		}
 	}
-	return sym, cl
+	return true
 }
 
 // bindTypeParameterCall prevents recovery from supplying a value for

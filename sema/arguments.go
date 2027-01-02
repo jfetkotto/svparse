@@ -34,7 +34,9 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) bool {
 		return true
 	}
 	reported := false
-	given := make([]bool, len(formals))
+	// An empty named connection claims its name even though it relies
+	// on the default value (LRM 13.5.3, 13.5.4).
+	given := make([]struct{ seen, value bool }, len(formals))
 	fail := func(clause string, at ast.Position, format string, args ...any) {
 		reported = true
 		b.errorf(diag.CodeArgumentCount, clause, at, format, args...)
@@ -48,10 +50,10 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) bool {
 			switch {
 			case k < 0:
 				fail("13.5.4", a.Pos(), "%q has no argument %q", sym.Name, a.Name)
-			case given[k]:
+			case given[k].seen:
 				fail("13.5.4", a.Pos(), "argument %q of %q is given more than once", a.Name, sym.Name)
 			default:
-				given[k] = a.Value != nil
+				given[k].seen, given[k].value = true, a.Value != nil
 			}
 		case *ast.Empty:
 			if named {
@@ -70,13 +72,13 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) bool {
 					fail("13.5", a.Pos(), "%q takes %d arguments, %d given", sym.Name, len(formals), len(e.Args))
 				}
 			default:
-				given[i] = true
+				given[i].seen, given[i].value = true, true
 			}
 		}
 	}
 	var missing []string
 	for k, f := range formals {
-		if !given[k] && f.DefaultExpr == nil {
+		if !given[k].value && f.DefaultExpr == nil {
 			missing = append(missing, f.Name)
 		}
 	}

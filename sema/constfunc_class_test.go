@@ -599,6 +599,16 @@ func TestSkippedTypeParameterCall(t *testing.T) {
 		{"static function int bad(int x); return x; endfunction", ".x(null)", "6.22.3"},
 		{"static function int bad(H x); return 1; endfunction", "null", ""},
 		{"static function int bad(int x=4); return x; endfunction", ".y(2)", "13.5.4"},
+		{"static function int bad(int x=4); return x; endfunction", ".x(),.x(2)", "13.5.4"},
+		{"static function int bad(int x=4); return x; endfunction", ".x()", ""},
+		{"static function void bad(int x); return; endfunction", "1", "13.4.1"},
+		{`static function string bad(int x); return "abc"; endfunction`, "1", "6.22.4"},
+		{"static function int bad(int x); fork begin end join_none return 3; endfunction", "1", "13.4.3"},
+		{"static function int bad(int x); begin end return 3; endfunction", "1", ""},
+		{"static function int bad(int x); return $urandom(); endfunction", "1", "13.4.3"},
+		{"static function int bad(int x); return $clog2(4); endfunction", "1", ""},
+		{"static function int q(output int a); a=0; return 3; endfunction static function int bad(int x); int v; return q(v); endfunction", "1", "13.4.3"},
+		{"static function int q(input int a); return a; endfunction static function int bad(int x); return q(x); endfunction", "1", ""},
 		{"static function int bad(int x=4); return x; endfunction", ".x(2),.x(3)", "13.5.4"},
 		{"static function int bad(output int x); return 0; endfunction", "v", "13.4.3"},
 		{"static function int bad(inout int x); return x; endfunction", "v", "13.4.3"},
@@ -629,5 +639,22 @@ endmodule`)
 				t.Errorf("%s %s got %v %v, want error citing %s", expr, tc.method, got, ds, tc.clause)
 			}
 		}
+	}
+}
+
+// A void helper can be called as a statement (LRM 13.4.1).
+func TestSkippedTypeParameterStatement(t *testing.T) {
+	m, c := model(t, `module top;
+  class J;
+    static function void p(int x); return; endfunction
+    static function int h(); return 3; endfunction
+  endclass
+  class C #(type T=J);
+    static function int f(); if (0) T::p(1); return T::h(); endfunction
+  endclass
+endmodule`)
+	got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "C#(J)::f()"), nil)
+	if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+		t.Errorf("got %v %v, want 3", got, ds)
 	}
 }

@@ -140,6 +140,7 @@ func (m *Model) staticBody(sym *Symbol, proto *ast.Function) (*ast.Function, *Sc
 // names in their own blocks so a local can hide an outer variable.
 func (it *interp) checkReferences(scope *Scope) bool {
 	w := constantReferences{b: it.b, seen: make(map[specKey][]*Env)}
+	w.typeCall = it.b.m.dependsOn(it.sym, true).typeCall
 	w.enqueue(it.sym, it.env)
 	// Follow even calls in skipped branches. A work list bounds the stack
 	// independently of how many functions call each other.
@@ -167,7 +168,7 @@ func (it *interp) checkReferences(scope *Scope) bool {
 		return true
 	}
 	if w.variable != nil {
-		it.b.nonlocalVariable(w.bad, w.variable)
+		it.b.nonlocalVariable(w.bad.(ast.Expr), w.variable)
 	} else if w.limit {
 		it.b.errorf(diag.CodeConstantLimit, "", w.bad.Pos(), "checking references in %q exceeds the specialization work limit", it.sym.Name)
 		it.env.limit = true
@@ -188,7 +189,8 @@ type constantReferences struct {
 	local    *Scope
 	fn       *Symbol
 	targets  map[*ast.AssignPattern]Type
-	bad      ast.Expr
+	typeCall bool
+	bad      ast.Node
 	variable *Symbol
 	limit    bool
 }
@@ -307,21 +309,24 @@ func (w *constantReferences) pattern(s *Scope, p *ast.AssignPattern) {
 	}
 }
 
-// checkTypeArguments binds the inputs to their specialized formal types
+// checkTypeCall checks the specialized input and returned value types
 // for assignment compatibility (LRM 6.22.3, 13.5.1). Keep nested calls
 // optional and never evaluate the arguments here (see bindOptional).
-func (w *constantReferences) checkTypeArguments(call *ast.Call, fn *Symbol, cl *Class) bool {
+func (w *constantReferences) checkTypeCall(call *ast.Call, fn *Symbol, cl *Class, returned bool) bool {
 	b := w.b
 	if !b.checkArguments(call, fn, nil) {
 		return false
 	}
-	if len(call.Args) == 0 {
+	if len(call.Args) == 0 && !returned {
 		return true
 	}
 	outer := b.set
 	b.set = diag.Set{}
 	b.optional++
 	b.bindActuals(call.Args, fn, cl)
+	if returned {
+		b.checkAssignTypes(b.returnType(w.fn), call, b.returnTypeIn(cl, fn, call.Pos()))
+	}
 	b.optional--
 	ok := !b.set.HasErrors()
 	outer.AddAll(b.diags())
@@ -333,9 +338,13 @@ func (w *constantReferences) checkTypeArguments(call *ast.Call, fn *Symbol, cl *
 // latter supplies types for its formals and any calls in its body (LRM
 // 6.20.3, 8.25). An inherited method uses the base specialization chosen
 // by the enclosing class even when called without a qualifier (LRM 8.13).
-func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Env) {
+func (w *constantReferences) called(s *Scope, call *ast.Call, returned bool) (*Symbol, *Env) {
 	b := w.b
 	fn := calledByName(s, call)
+	if w.typeCall && fn != nil && !b.constantInputs(call.Func, fn) {
+		w.bad = call
+		return nil, nil
+	}
 	f, scoped := call.Func.(*ast.ScopedName)
 	var cl *Class
 	b.withScope(s, func() {
@@ -349,7 +358,7 @@ func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Env) {
 		}
 		if param := methodTypeParameter(s, f); param != nil {
 			fn, cl = b.typeParameterMethod(param, f)
-			if fn == nil || !w.checkTypeArguments(call, fn, cl) {
+			if fn == nil || !w.checkTypeCall(call, fn, cl, returned) {
 				w.bad = call
 				fn = nil
 			}
@@ -378,6 +387,7 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			b.withScope(scope, func() { w.target(e, b.varType(a, dims)) })
 		}
 	}
+	var returned *ast.Call
 	ast.Inspect(root, func(n ast.Node) bool {
 		if w.bad != nil || n == nil {
 			return false
@@ -388,11 +398,18 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 		}
 		var sym *Symbol
 		switch x := n.(type) {
+		case *ast.Block:
+			if w.typeCall && x.Fork {
+				b.errorf(diag.CodeNotConstant, "13.4.3", x.Pos(), "fork is not allowed in a constant function")
+				w.bad = x
+				return false
+			}
 		case *ast.Variable:
 			declared(s, x.InitialExpr, &x.Type, x.UnpackedDims)
 		case *ast.Arg:
 			declared(s, x.DefaultExpr, &x.Type, x.UnpackedDims)
 		case *ast.Return:
+			returned, _ = unparen(x.Value).(*ast.Call)
 			if _, ok := unparen(x.Value).(*ast.AssignPattern); ok {
 				w.target(x.Value, b.returnType(w.fn))
 			}
@@ -408,7 +425,7 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			w.pattern(s, x)
 			return false
 		case *ast.Call:
-			if fn, env := w.called(s, x); fn != nil && env != nil {
+			if fn, env := w.called(s, x, x == returned); fn != nil && env != nil {
 				if !w.enqueue(fn, env) {
 					w.bad, w.limit = x, true
 					return false
@@ -427,6 +444,11 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 				done()
 			}
 		case *ast.Ident:
+			if w.typeCall && varyingFunctions[x.Name] {
+				b.notConst("13.4.3", x, "constant function cannot call %s", x.Name)
+				w.bad = x
+				return false
+			}
 			sym = s.valueAt(x.Name, x.Pos(), x)
 		case *ast.ScopedName:
 			sym = scopedSymbol(s, x)
