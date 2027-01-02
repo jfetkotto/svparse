@@ -6,6 +6,7 @@ import (
 	"math/bits"
 	"unsafe"
 
+	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -220,6 +221,9 @@ func sameConst(a, b Const, depth int) bool {
 // touch anything but its own variables), so the only calls left out are those
 // that wrote a class static or made an object, which Env.effects counts.
 type callMemo struct {
+	// A helper that calls a class method can read a parameter defined
+	// before one invocation but after another (LRM 13.4.3).
+	invocation ast.Expr
 	// A function may have read a static property outside class parameter
 	// evaluation, which must reject that read (LRM 13.4.3).
 	noStaticReads bool
@@ -234,8 +238,8 @@ type callResult struct {
 
 // memoLookup finds the value of calling sym with the arguments, or reports a
 // miss together with the key to store a result under.
-func (env *Env) memoLookup(sym *Symbol, args []*Const, noStaticReads bool) (Const, callMemo, bool) {
-	k := callMemo{sym: sym, h: uint64(len(args)), noStaticReads: noStaticReads}
+func (env *Env) memoLookup(sym *Symbol, args []*Const, noStaticReads bool, invocation ast.Expr) (Const, callMemo, bool) {
+	k := callMemo{sym: sym, h: uint64(len(args)), noStaticReads: noStaticReads, invocation: invocation}
 	for _, a := range args {
 		k.h *= 1099511628211
 		if a != nil {

@@ -1101,3 +1101,59 @@ endmodule`)
 		}
 	}
 }
+
+// A parameter read counts at the original constant function invocation
+// (LRM 13.4.3). Evaluate the later call first so a cached result cannot
+// make the earlier one legal.
+func TestClassConstantInvocationOrder(t *testing.T) {
+	for _, call := range []string{"C#(D)::f()", "C#(D)::g()", "C#(D)::f", "C#(D)::arg()", "wrap()", "`GET"} {
+		m, c := model(t, "`define GET C#(D)::f()\n"+`module top;
+ class J; localparam int h=3; endclass
+ class C #(type T=J);
+   static function int f(); return T::h; endfunction
+   static function int arg(int v=T::h); return v; endfunction
+   extern static function int g();
+ endclass
+ function int C::g(); return f(); endfunction
+ class D;
+   localparam int early=`+call+`;
+   localparam int h=7;
+   localparam int late=`+call+`;
+ endclass
+ function int wrap(); return C#(D)::f(); endfunction
+endmodule`)
+		top := defScope(t, m, c, "top")
+		env := &Env{}
+		got, ds := m.Eval(top, parseExprText(t, "D::late"), env)
+		if n, ok := got.Int64(); !ok || n != 7 || len(ds) != 0 {
+			t.Errorf("late %s got %v %v, want 7", call, got, ds)
+		}
+		got, ds = m.Eval(top, parseExprText(t, "D::early"), env)
+		if !got.Invalid() || len(ds) != 1 || ds[0].Clause != "13.4.3" {
+			t.Errorf("early %s got %v %v, want 13.4.3", call, got, ds)
+		}
+	}
+}
+
+// Only evaluated parameter reads depend on declaration order at the
+// original invocation (LRM 13.4.3).
+func TestClassConstantNotRead(t *testing.T) {
+	m, c := model(t, `module top;
+ class J; localparam int h=3; endclass
+ class C #(type T=J);
+   static function int f(int v=T::h);
+     if (0) return T::h;
+     return $bits(T::h)+v;
+   endfunction
+ endclass
+ class D;
+   localparam int early=C#(D)::f(1);
+   localparam int h=7;
+ endclass
+endmodule`)
+	top := defScope(t, m, c, "top")
+	got, ds := m.Eval(top, parseExprText(t, "D::early"), nil)
+	if n, ok := got.Int64(); !ok || n != 33 || len(ds) != 0 {
+		t.Errorf("got %v %v, want 33", got, ds)
+	}
+}
