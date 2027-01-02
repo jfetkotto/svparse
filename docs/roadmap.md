@@ -1820,14 +1820,10 @@ note under it. The history of how v2.0.1 was built is in git.
       that last one the type is reported, with a second error that `$bits` of
       `X` is not known. slang reports all of these, and a recursion through a
       function that ends as well (LRM 6.18, 8.25).
-- [ ] `bugfix/out-of-block-constant-method`: a constant function call of a
-      method with an out-of-block body (`extern static function int f();
-      typedef logic [f()-1:0] A;` with `function int C::f(); return i+1;
-      endfunction`) is reported as having no body to evaluate, and slang
-      accepts it (LRM 8.24, 13.4.3): `runFunction` stops at the prototype. A
-      cycle through such a body (`return $bits(C#(i+1)::A)+1;`) is therefore
-      not seen, and is to be reported once the body is evaluated. Already so
-      on devel.
+- [x] `bugfix/extern-static-constant-function`: evaluate an extern static
+      function in its class specialization, using the prototype's defaults
+      and the out-of-block definition's arguments and locals. Follow the
+      body when checking dependencies and cycles (LRM 8.24, 13.4.3).
 - [x] `bugfix/package-scoped-type-argument`: a specialization with a package
       name before it is a type where it is a type argument, `K#(p::K#(p::L))`
       (LRM 8.25, 26.3).
@@ -1929,8 +1925,8 @@ note under it. The history of how v2.0.1 was built is in git.
       looked at as it is declared, by an editor or for a class no instance
       uses (LRM 8.25). Nothing is reported from it. Already so on devel.
 - [ ] `bugfix/nonlocal-statics-in-constant-functions`: class parameter
-      evaluation now rejects a function reading a static property (LRM
-      13.4.3). Outside class parameter evaluation the interpreter still
+      evaluation and extern static methods reject a function reading a static
+      property (LRM 13.4.3). Outside these contexts the interpreter still
       permits work on class statics, including the constructor counter in
       `TestConstantFunctionClasses` and `TestStaticWritesAreNotMemoised`.
       Review these uses together. A selected default `M=f()` whose
@@ -1940,6 +1936,15 @@ note under it. The history of how v2.0.1 was built is in git.
       that reads or writes a static property of another specialization
       (`C#(3)::count`), or calls a method on an object of one, has no value
       (LRM 8.25: each specialization has its own static properties, 13.4.3).
+- [ ] `bugfix/constant-call-through-class-type-parameter`: a static
+      function of `class C #(type T=J)` executing `return T::h();` leaves
+      `localparam int Y=C#(J)::f();` without a value for both inline and
+      out-of-block definitions of f. With `J::h()` returning 3, slang
+      gives Y the value 3 (LRM 6.20.3, 13.4.3).
+- [ ] `bugfix/out-of-block-matching-vectors`: the declaration check
+      rejects `bit signed [31:0]` for an extern method returning or taking
+      `int` even though the two types match (LRM 6.22.1 e, 8.24).
+      slang accepts both forms.
 - [ ] `bugfix/out-of-block-return-type-declaration`: LRM 8.24's rule that a
       name in a prototype and in the out-of-block declaration's header
       resolve to the same declaration is checked for argument types only,

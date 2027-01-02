@@ -122,13 +122,13 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 	// tell reports why a parameter has no value or type, which is said here, as
 	// nothing is made for a use to say it of: what is wrong with the one that
 	// is written, or a default that needs itself or whose function
-	// reads a nonlocal static property (LRM 13.4.3).
+	// references a nonlocal variable (LRM 13.4.3).
 	tell := func(by *binder) {
 		if !chain.reports || chain.unsure {
 			return
 		}
 		for _, d := range by.diags() {
-			badCall := by.staticRead != nil && d.Code == diag.CodeNotConstant && d.Range == by.staticRead.Pos()
+			badCall := by.nonlocalRead != nil && d.Code == diag.CodeNotConstant && d.Range == by.nonlocalRead.Pos()
 			if d.Code == diag.CodeCircularParameter || badCall || d.Severity == diag.Error && by == here {
 				b.set.Add(d)
 			}
@@ -249,12 +249,12 @@ func (b *binder) making(cs *Scope) bool {
 	return false
 }
 
-// inClassArgument limits the static-property restriction to the class
-// parameter being evaluated, across calls and changes of environment.
-func (b *binder) inClassArgument() func() {
-	saved := b.classArgument
-	b.classArgument = true
-	return func() { b.classArgument = saved }
+// forbidStaticReads applies the nonlocal variable rule (LRM 13.4.3)
+// across calls and changes of environment.
+func (b *binder) forbidStaticReads() func() {
+	saved := b.noStaticReads
+	b.noStaticReads = true
+	return func() { b.noStaticReads = saved }
 }
 
 // classValueOverride evaluates e, written where b is, as the value given to
@@ -268,7 +268,7 @@ func (b *binder) inClassArgument() func() {
 // quiet binder in the class's scope with no environment; env holds the
 // values of the parameters before psym, for a type that names them.
 func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Parameter, e ast.Expr, env *Env) (c Const, vt Type, ok bool, bad []diag.Diagnostic) {
-	defer b.inClassArgument()()
+	defer b.forbidStaticReads()()
 	cs := inside.scope
 	if p.Type.Name != "" || len(p.Type.PackedDims) > 0 {
 		var target Type

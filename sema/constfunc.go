@@ -109,7 +109,11 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) {
 	env := b.environment()
 	fn, ok := sym.Decl.(*ast.Function)
-	if !ok || fn.Prototype || sym.Child == nil {
+	scope := sym.Child
+	if ok && fn.Prototype {
+		fn, scope = b.m.staticBody(sym, fn)
+	}
+	if fn == nil || scope == nil {
 		return b.notConst("13.4.3", n.src, "function %q has no body to evaluate", n.Name)
 	}
 	if env.open && !b.m.dependsOn(sym, true).fixed() {
@@ -131,7 +135,6 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	caller.depth++
 	defer func() { caller.depth-- }()
 
-	scope := sym.Child
 	ctor := fn.Name == "new" && this != nil
 	it := &interp{b: b, fn: fn, sym: sym, vars: map[*Symbol]Const{}, this: this, caller: caller.cur, env: env}
 	b.withScope(sym.Scope, func() {
@@ -187,7 +190,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	if memo {
 		var res Const
 		var hit bool
-		if res, key, hit = env.memoLookup(sym, actual, b.classArgument); hit {
+		if res, key, hit = env.memoLookup(sym, actual, b.noStaticReads); hit {
 			env.steps++ // a loop of cached calls still pays for them
 			if env.steps > env.MaxSteps {
 				env.limit = true
@@ -203,17 +206,50 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	env.Vars, env.cur = it.vars, it
 	defer func() { env.Vars, env.cur = saved, savedCur }()
 
+	defaultScope := sym.Child
+	if scope != sym.Child {
+		// Defaults belong to the scope containing the prototype, even
+		// when the definition omits them (LRM 8.24, 13.5.3).
+		defaultScope = sym.Scope
+		defer b.forbidStaticReads()()
+		// The definition's return type precedes the class qualifier, so
+		// an unqualified name is looked up outside the class (LRM 8.24).
+		var rt Type
+		outer := sym.Scope.Parent
+		if sameName(fn.ReturnType.PackageQualifier, fn.Scope) {
+			outer = sym.Scope
+		}
+		b.withScope(outer, func() { rt = b.resolveType(&fn.ReturnType) })
+		if !Matches(it.retType, rt) {
+			return b.notConst("8.24", n.src, "return type of %q does not match its extern declaration", n.Name)
+		}
+		if at, variable := it.nonlocalReference(scope); at != nil {
+			if variable == nil {
+				b.errorf(diag.CodeConstantLimit, "", at.Pos(), "checking references in %q exceeds the specialization work limit", n.Name)
+				env.limit = true
+				return Const{}, false
+			}
+			return b.nonlocalVariable(at, variable)
+		}
+	}
 	formals := formalArgs(sym)
 	for i := range formals {
 		formal := &formals[i]
 		if formal.Direction == ast.DirOutput || formal.Direction == ast.DirInout || formal.Direction == ast.DirRef {
 			return b.notConst("13.4.3", n.src, "constant function %q has an %s argument", n.Name, formal.Direction)
 		}
-		fsym, ok := scope.Own(formal.Name)
+		fsym, ok := scope.Own(fn.Args[i].Name)
 		if !ok {
 			return Const{}, false
 		}
 		ft := b.typeOfSymbol(fsym)
+		if scope != sym.Child {
+			var declared Type
+			b.withScope(sym.Scope, func() { declared = b.varType(&formal.Type, formal.UnpackedDims) })
+			if !Matches(declared, ft) {
+				return b.notConst("8.24", n.src, "type of argument %q of %q does not match its extern declaration", formal.Name, n.Name)
+			}
+		}
 		if actual[i] != nil {
 			it.vars[fsym] = b.convAssign(*actual[i], ft)
 			continue
@@ -221,7 +257,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		if formal.DefaultExpr == nil {
 			return b.notConst("13.4.3", n.src, "argument %q of %q has no value", formal.Name, n.Name)
 		}
-		c, ok := it.evalIn(scope, formal.DefaultExpr, ft)
+		c, ok := it.evalIn(defaultScope, formal.DefaultExpr, ft)
 		if !ok {
 			return Const{}, false
 		}

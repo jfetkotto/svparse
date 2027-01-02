@@ -204,8 +204,287 @@ endmodule`)
 	if _, ok := b.eval(e); !ok || len(b.env.memo) == 0 {
 		t.Fatalf("call not memoized: %v", b.diags())
 	}
-	defer b.inClassArgument()()
+	defer b.forbidStaticReads()()
 	if _, ok := b.eval(e); ok || len(b.diags()) != 1 || b.diags()[0].Clause != "13.4.3" {
 		t.Fatalf("expected nonlocal static read, got %v", b.diags())
+	}
+}
+
+// Only the matching definition in the class's enclosing scope supplies
+// a body, even for a query before declaration checks (LRM 8.24, 13.4.3).
+func TestExternStaticBody(t *testing.T) {
+	const src = `package p;
+  class A; extern static function int f(int a=2); endclass
+  function int A::f(int a); return 99; endfunction
+endpackage
+class A; extern static function int f(int a=2); endclass
+`
+	const body = "function int A::f(int a); int b=a+1; f=b; endfunction\n"
+	for name, def := range map[string]string{
+		"matching":        body,
+		"missing":         "",
+		"duplicate":       body + body,
+		"wrong count":     "function int A::f(); return 1; endfunction",
+		"wrong direction": "function int A::f(output int a); return 1; endfunction",
+		"wrong type":      "function byte A::f(int a); return 1; endfunction",
+		"wrong default":   "function int A::f(int a=3); return a; endfunction",
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, c := model(t, src+def+"\nmodule top; endmodule")
+			got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "A::f()"), nil)
+			if name == "matching" {
+				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 3", got, ds)
+				}
+			} else if len(ds) == 0 || ds[0].Code != diag.CodeNotConstant {
+				t.Fatalf("expected a nonconstant call, got %v %v", got, ds)
+			}
+		})
+	}
+}
+
+// An extern method's argument and return types must match after resolving
+// typedefs in the specialization of the call (LRM 8.24, 6.22.1).
+func TestExternStaticTypes(t *testing.T) {
+	for _, tc := range []struct {
+		header string
+		valid  bool
+	}{
+		{"I A::f(I x)", true},
+		{"A::T A::f(T x)", true},
+		{"B A::f(int x)", false},
+		{"int A::f(B x)", false},
+		{"int unsigned A::f(int x)", false},
+		{"int A::f(int unsigned x)", false},
+	} {
+		t.Run(tc.header, func(t *testing.T) {
+			m, c := model(t, `typedef int I; typedef byte B;
+class A #(int N=7);
+  typedef int T;
+  extern static function int f(int x);
+endclass
+function `+tc.header+`; return N+x; endfunction
+module top; endmodule`)
+			got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "A#(13)::f(2)"), nil)
+			if tc.valid {
+				if n, ok := got.Int64(); !ok || n != 15 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 15", got, ds)
+				}
+			} else if len(ds) == 0 || ds[0].Clause != "8.24" {
+				t.Fatalf("expected an extern mismatch, got %v %v", got, ds)
+			}
+		})
+	}
+}
+
+// A local or formal with the same name as a static property remains local
+// to the constant function (LRM 13.4.3).
+func TestExternStaticShadowing(t *testing.T) {
+	m, c := model(t, `class A #(int N=7);
+  static int z=4;
+  typedef bit [N:1] T;
+  extern static function T f(int x=2);
+  extern static function int g(int z);
+endclass
+function A::T A::f(int x);
+  if (x == 0) begin int z=1; return z; end
+  return '1;
+endfunction
+function int A::g(int z); return z; endfunction
+module top; endmodule`)
+	top := defScope(t, m, c, "top")
+	for expr, want := range map[string]int64{"A#(9)::f()": 511, "A#(9)::f(0)": 1, "A#(9)::g(17)": 17} {
+		got, ds := m.Eval(top, parseExprText(t, expr), nil)
+		if n, ok := got.Int64(); !ok || n != want || len(ds) != 0 {
+			t.Errorf("%s: got %v %v, want %d", expr, got, ds, want)
+		}
+	}
+}
+
+// LRM 13.4.3 applies to references in skipped code and functions called
+// there. Inspecting a recursive call must not execute it or loop forever.
+func TestExternSkippedReferences(t *testing.T) {
+	for _, tc := range []struct {
+		name, arg, skipped string
+		valid              bool
+	}{
+		{"module default", "g", "return 1;", false},
+		{"module variable", "1", "return g;", false},
+		{"qualified static", "1", "return A::v;", false},
+		{"helper", "1", "return h();", false},
+		{"recursive helper", "1", "return r();", true},
+		{"array index", "1", "int a[2]='{v:1,default:2}; return a[0];", false},
+		{"array assignment", "1", "int a[2]; a='{v:1,default:2}; return a[0];", false},
+		{"struct member", "1", "struct {int v;} a='{v:1}; return a.v;", true},
+		{"shadowed variable", "1", "int g=1; return g;", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, c := model(t, `module top;
+  int g;
+  class A;
+    static int v;
+    static function int h(); return v; endfunction
+    static function int r(); return r(); endfunction
+    extern static function int f(int x=`+tc.arg+`);
+  endclass
+  function int A::f(int x);
+    if (x==0) begin `+tc.skipped+` end
+    return x;
+  endfunction
+endmodule`)
+			got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "A::f(5)"), nil)
+			if tc.valid {
+				if n, ok := got.Int64(); !ok || n != 5 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 5", got, ds)
+				}
+			} else if len(ds) == 0 || ds[0].Clause != "13.4.3" {
+				t.Fatalf("expected a nonlocal reference, got %v %v", got, ds)
+			}
+		})
+	}
+}
+
+// LRM 10.9.1 and 10.9.2 give the same name different meanings in a
+// nested assignment pattern according to the target of each item.
+func TestExternSkippedPatternTypes(t *testing.T) {
+	for _, tc := range []struct {
+		name, stmt string
+		field      bool
+	}{
+		{"argument", "return h('{z:1,default:2});", false},
+		{"named argument", "return h(.a('{z:1,default:2}));", false},
+		{"nested", "int a[1][2]='{'{z:1,default:2}}; return 0;", false},
+		{"field assignment", "S a; a.v='{z:1,default:2}; return 0;", false},
+		{"nested field", "S a='{v:'{z:1,default:2}}; return 0;", false},
+		{"helper result", "V a=values(); return 0;", false},
+		{"struct argument", "return field('{z:1,default:2});", true},
+		{"nested struct", "P a[1]='{'{z:1,default:2}}; return 0;", true},
+	} {
+		for _, decl := range []string{"int", "localparam int"} {
+			t.Run(tc.name+"/"+decl, func(t *testing.T) {
+				m, c := model(t, `module top;
+  `+decl+` z=0;
+  typedef int V[2];
+  typedef struct {int v[2];} S;
+  typedef struct {int z; int b;} P;
+  function automatic int h(int a[2]); return a[0]; endfunction
+  function automatic int field(P a); return a.z; endfunction
+  function automatic V values(); return '{z:1,default:2}; endfunction
+  class C; extern static function int f(int x=3); endclass
+  function int C::f(int x);
+    if (!x) begin `+tc.stmt+` end
+    return x;
+  endfunction
+endmodule`)
+				got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "C::f()"), nil)
+				if decl == "int" && !tc.field {
+					if len(ds) == 0 || ds[0].Clause != "13.4.3" {
+						t.Fatalf("expected a nonlocal reference, got %v %v", got, ds)
+					}
+				} else if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 3", got, ds)
+				}
+			})
+		}
+	}
+}
+
+// A call in a skipped branch must be constant for the type actually
+// supplied to the class (LRM 6.20.3, 13.4.3).
+func TestExternSkippedTypeParameterCall(t *testing.T) {
+	m, c := model(t, `module top;
+  int z=0;
+  class H; static function int h(); return z; endfunction endclass
+  class J; static function int h(); return 3; endfunction endclass
+  class C #(type T=J); extern static function int f(int x=3); endclass
+  function int C::f(int x);
+    if (!x) return T::h();
+    return x;
+  endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, typ := range []string{"J", "H", "J"} {
+		got, ds := m.Eval(top, parseExprText(t, "C#("+typ+")::f()"), nil)
+		if typ == "H" {
+			if len(ds) == 0 || ds[0].Clause != "13.4.3" {
+				t.Fatalf("expected a nonlocal reference, got %v %v", got, ds)
+			}
+		} else if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+			t.Fatalf("got %v %v, want 3", got, ds)
+		}
+	}
+}
+
+// A skipped call uses its own specialization for formal argument types
+// and calls in its body, even after visiting the same declaration in
+// another specialization or through inheritance (LRM 8.13, 8.25, 10.9, 13.4.3).
+func TestExternSkippedSpecializedHelpers(t *testing.T) {
+	for _, tc := range []struct {
+		name, extends, expr string
+		valid               bool
+	}{
+		{"structure", "", "D#(S)::h('{z:1,default:2})", true},
+		{"array", "", "D#(V)::h('{z:1,default:2})", false},
+		{"both targets", "", "D#(S)::h('{z:1,default:2}) + D#(V)::h('{z:1,default:2})", false},
+		{"local", "", "D#(S,J)::g()", true},
+		{"nonlocal", "", "D#(S,H)::g()", false},
+		{"local first", "", "D#(S,J)::g() + D#(S,H)::g()", false},
+		{"nonlocal first", "", "D#(S,H)::g() + D#(S,J)::g()", false},
+		{"inherited structure", "extends D#(S,J)", "h('{z:1,default:2})", true},
+		{"inherited array", "extends D#(V,J)", "h('{z:1,default:2})", false},
+		{"inherited local", "extends D#(S,J)", "g()", true},
+		{"inherited nonlocal", "extends D#(S,H)", "g()", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, c := model(t, `module top;
+  int z=0;
+  typedef struct {int z; int y;} S;
+  typedef int V[2];
+  class H; static function int h(); return z; endfunction endclass
+  class J; static function int h(); return 3; endfunction endclass
+  class D #(type T=S, type U=J);
+    static function int h(T a); return 1; endfunction
+    static function int g(); return U::h(); endfunction
+  endclass
+  class C `+tc.extends+`; extern static function int f(int x=3); endclass
+  function int C::f(int x);
+    if (!x) return `+tc.expr+`;
+    return x;
+  endfunction
+endmodule`)
+			got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "C::f()"), nil)
+			if tc.valid {
+				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 3", got, ds)
+				}
+			} else if len(ds) == 0 || ds[0].Clause != "13.4.3" {
+				t.Fatalf("expected a nonlocal reference, got %v %v", got, ds)
+			}
+		})
+	}
+}
+
+// A repeated specialization needs only one visit. A chain of different
+// specializations still has to stop, even if no call executes (LRM 8.25).
+func TestExternSkippedSpecializationCycle(t *testing.T) {
+	for _, next := range []string{"1-I", "I+1"} {
+		m, c := model(t, `module top;
+  class D #(int I=0);
+    static function int h(); return D#(`+next+`)::h(); endfunction
+  endclass
+  class C; extern static function int f(int x=3); endclass
+  function int C::f(int x);
+    if (!x) return D#(1)::h();
+    return x;
+  endfunction
+endmodule`)
+		got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "C::f()"), nil)
+		if next == "1-I" {
+			if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+				t.Fatalf("got %v %v, want 3", got, ds)
+			}
+		} else if len(ds) == 0 || ds[0].Code != diag.CodeConstantLimit {
+			t.Fatalf("expected a work limit, got %v %v", got, ds)
+		}
 	}
 }
