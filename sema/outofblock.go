@@ -141,13 +141,20 @@ func (m *Model) staticBody(sym *Symbol, proto *ast.Function) (*ast.Function, *Sc
 // branches (LRM 13.4.3), without running either (LRM 13.5.3, 12.4). Resolve
 // names in their own blocks so a local can hide an outer variable.
 func (it *interp) checkReferences(scope *Scope) bool {
-	w := constantReferences{b: it.b, running: it.sym, seen: make(map[specKey][]*Env)}
+	if it.caller != nil && it.caller.checked != nil {
+		if _, ok := it.caller.checked.lookup(it.sym, it.env); ok {
+			it.checked = it.caller.checked
+			return true
+		}
+	}
+	w := constantReferences{b: it.b, running: it.sym, seen: make(checkedReferences)}
 	w.classCall = it.b.m.dependsOn(it.sym, true).classCall
-	w.enqueue(it.sym, it.env)
+	w.enqueue(it.sym, it.env, nil)
 	// Follow even calls in skipped branches. A work list bounds the stack
 	// independently of how many functions call each other.
 	for len(w.todo) > 0 && w.bad == nil {
 		call := w.todo[0]
+		w.current = call
 		w.todo = w.todo[1:]
 		sym := call.sym
 		fn, ok := sym.Decl.(*ast.Function)
@@ -161,12 +168,16 @@ func (it *interp) checkReferences(scope *Scope) bool {
 			fn, body = it.b.m.staticBody(sym, fn)
 		}
 		if fn != nil && body != nil {
+			call.body = fn
 			done := w.use(call.env)
 			w.function(sym, fn, body)
 			done()
 		}
 	}
 	if w.bad == nil {
+		if w.classCall {
+			it.checked = w.seen
+		}
 		return true
 	}
 	if w.variable != nil {
@@ -179,14 +190,19 @@ func (it *interp) checkReferences(scope *Scope) bool {
 }
 
 type referenceCall struct {
-	sym *Symbol
-	env *Env
+	sym    *Symbol
+	env    *Env
+	body   *ast.Function
+	parent *referenceCall
+	via    *ast.Call
+	depth  int
 }
 
 type constantReferences struct {
 	b         *binder
-	seen      map[specKey][]*Env
-	todo      []referenceCall
+	seen      checkedReferences
+	todo      []*referenceCall
+	current   *referenceCall
 	work      int
 	local     *Scope
 	fn        *Symbol
@@ -198,14 +214,34 @@ type constantReferences struct {
 	limit     bool
 }
 
-// enqueue compares parameter values as well as the symbol. Different
-// specializations may call different helpers or give an argument pattern
-// different types (LRM 8.25). Bound even a chain that never repeats.
-func (w *constantReferences) enqueue(sym *Symbol, env *Env) bool {
+// checkedReferences compares parameter values and types as well as
+// the symbol. Different specializations can call different helpers
+// or give an argument pattern different types (LRM 8.25).
+type checkedReferences map[specKey][]*Env
+
+func (seen checkedReferences) lookup(sym *Symbol, env *Env) (specKey, bool) {
 	step := specStep{params: env.Params, types: env.Types}
 	k := specKey{sym: sym, hash: step.sum()}
-	for _, prev := range w.seen[k] {
+	for _, prev := range seen[k] {
 		if prev == env || sameValues(prev.Params, env.Params) && sameTypes(prev.Types, env.Types) {
+			return k, true
+		}
+	}
+	return k, false
+}
+
+// enqueue bounds even a chain of specializations that never repeats.
+func (w *constantReferences) enqueue(sym *Symbol, env *Env, via *ast.Call) bool {
+	k, ok := w.seen.lookup(sym, env)
+	if ok {
+		return true
+	}
+	next := &referenceCall{sym: sym, env: env, parent: w.current, via: via}
+	if w.current != nil {
+		next.depth = w.current.depth + 1
+		// A branching recursion can exhaust the budget at a shallow
+		// depth. Reserve half the work for distinct helpers.
+		if (next.depth >= maxCallDepth || w.work >= maxProbeWork/2) && w.repeatedBody(next) {
 			return true
 		}
 	}
@@ -221,7 +257,7 @@ func (w *constantReferences) enqueue(sym *Symbol, env *Env) bool {
 		return false
 	}
 	w.seen[k] = append(w.seen[k], env)
-	w.todo = append(w.todo, referenceCall{sym, env})
+	w.todo = append(w.todo, next)
 	return true
 }
 
@@ -407,22 +443,30 @@ func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Class) 
 	return fn, nil
 }
 
-// repeatedBody stops a recursive edge with unchanged type arguments.
-// Each actual call checks its own value specialization (LRM 8.25,
-// 13.4.3). We still visit distinct helpers, call arguments and the
-// rest of the body. A helper reached only by the reference walk keeps
-// the work limit for unconditional recursion across specializations.
-func (w *constantReferences) repeatedBody(fn *Symbol, env *Env, call *ast.Call) bool {
-	if fn != w.fn || !sameTypes(env.Types, w.b.env.Types) {
+// repeatedBody bounds value recursion through any number of helpers.
+// Values can change array shapes even with the same type arguments
+// (LRM 8.25, 7.6), so only stop at the depth or work threshold. An
+// unconditional skipped cycle still has the work limit. Each executed
+// specialization needs a successful reference check (LRM 13.4.3).
+func (w *constantReferences) repeatedBody(next *referenceCall) bool {
+	for prev := next.parent; prev != nil; prev = prev.parent {
+		if prev.sym != next.sym || !sameTypes(prev.env.Types, next.env.Types) {
+			continue
+		}
+		if next.sym == w.running {
+			return true
+		}
+		for step := next; step != prev; step = step.parent {
+			if conditionalCall(step.parent.body, step.via) {
+				return true
+			}
+		}
 		return false
 	}
-	if fn == w.running {
-		return true
-	}
-	f, ok := w.local.Node.(*ast.Function)
-	if !ok {
-		return false
-	}
+	return false
+}
+
+func conditionalCall(f *ast.Function, call *ast.Call) bool {
 	// Either the call itself or an earlier return can be conditional.
 	var path []ast.Node
 	var guarded, done bool
@@ -538,7 +582,7 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			if env == nil {
 				return true
 			}
-			if !w.repeatedBody(fn, env, x) && !w.enqueue(fn, env) {
+			if !w.enqueue(fn, env, x) {
 				w.bad, w.limit = x, true
 				return false
 			}

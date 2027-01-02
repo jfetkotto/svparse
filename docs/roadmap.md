@@ -1943,6 +1943,12 @@ note under it. The history of how v2.0.1 was built is in git.
       named through a class directly, as for calls through a type parameter.
       A skipped call to a helper that uses `$fopen` disqualifies the caller
       from constant evaluation (LRM 13.4.3, 11.2.1).
+- [ ] `bugfix/deep-skipped-recursive-specializations`: a constant function
+      with a skipped call to `R#((N>=201)?201:N+1)::f()` can miss an array
+      size mismatch first reached at N=201 from N=1 (LRM 7.6, 13.4.3).
+      The reference walk stops expanding recursive calls with the same
+      types at the interpreter depth limit, or earlier when a branching
+      recursion uses half the work budget. Also missed on devel.
 - [ ] `bugfix/class-type-parameter-call-without-parentheses`: with
       `class C #(type T=J)` and a static function `J::h()` returning 3,
       `return T::h;` in an inline or extern static function leaves

@@ -60,6 +60,9 @@ type interp struct {
 	// in (see binder.holdsText).
 	caller *interp
 	env    *Env
+	// checked belongs to this evaluation. Recursive calls reuse only
+	// successful reference checks for the exact specialization.
+	checked checkedReferences
 }
 
 // callFunction evaluates a call of a declared function in a constant

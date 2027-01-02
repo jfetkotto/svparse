@@ -865,3 +865,61 @@ endmodule`)
 		t.Errorf("skipped specialization got %v %v, want nonconstant call", got, ds)
 	}
 }
+
+// Both a mutual call and a branching recursion can reach the same
+// method with new values long after execution would stop (LRM 13.4.3).
+func TestRecursiveClassHelperCycles(t *testing.T) {
+	m, c := model(t, `module top;
+  class R #(bit [12:0] N=2);
+    static function int f(); if (!N) return 1; return N*R#(N-1)::g(); endfunction
+    static function int g(); if (!N) return 1; return N*R#(N-1)::f(); endfunction
+    static function int tree();
+      if (N>4) return 1;
+      return R#(N*2)::tree()+R#(N*2+1)::tree();
+    endfunction
+  endclass
+  function automatic int wrapper(); return R#(4)::f(); endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		expr string
+		want int64
+	}{
+		{"R#(4)::f()", 24}, {"R#(4)::g()", 24}, {"wrapper()", 24},
+		{"R#(1)::tree()", 5},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if n, ok := got.Int64(); !ok || n != tc.want || len(ds) != 0 {
+			t.Errorf("%s got %v %v, want %d", tc.expr, got, ds, tc.want)
+		}
+	}
+}
+
+// N changes the array passed by a skipped specialization, even though
+// the method and its type arguments are unchanged (LRM 7.6, 13.4.3).
+func TestSkippedRecursiveArrayArgument(t *testing.T) {
+	for _, tc := range []struct{ params, width, helper string }{
+		{"", "1", "H"}, {"#(int W=1)", "W", "H#(1)"},
+	} {
+		m, c := model(t, `module top;
+  class H `+tc.params+`; static function int p(int a[`+tc.width+`]); return 1; endfunction endclass
+  class R #(int N=1, int M=1);
+    static function int f();
+      int z[N];
+      if (0) return `+tc.helper+`::p(z);
+      if (0) return R#(M,M)::f();
+      return 3;
+    endfunction
+  endclass
+endmodule`)
+		top := defScope(t, m, c, "top")
+		got, ds := m.Eval(top, parseExprText(t, "R#(1,2)::f()"), nil)
+		if !got.Invalid() || len(ds) != 1 || ds[0].Clause != "7.6" {
+			t.Errorf("%s got %v %v, want incompatible array sizes", tc.helper, got, ds)
+		}
+		got, ds = m.Eval(top, parseExprText(t, "R#(1,1)::f()"), nil)
+		if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+			t.Errorf("%s got %v %v, want 3", tc.helper, got, ds)
+		}
+	}
+}
