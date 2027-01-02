@@ -14,25 +14,29 @@ import (
 // a positional argument after a named one, or a formal with no default left
 // without a value. An omitted slot, "f(a, , c)", and an empty named
 // connection, ".b()", leave the formal to its default (LRM 13.5.3). by is how
-// the call reaches sym.
-func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) {
+// the call reaches sym. With nil by, check just the argument list of
+// a skipped call, including an empty extern prototype (LRM 13.4.3).
+// The result reports whether the arguments match by name and position.
+func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) bool {
 	var formals []ast.Arg
 	switch fn := sym.Decl.(type) {
 	case *ast.Function:
 		formals = fn.Args
-		if fn.Prototype && len(formals) == 0 {
-			return
+		if by != nil && fn.Prototype && len(formals) == 0 {
+			return true
 		}
 	case *ast.Task:
 		formals = fn.Args
-		if fn.Prototype && len(formals) == 0 {
-			return
+		if by != nil && fn.Prototype && len(formals) == 0 {
+			return true
 		}
 	default:
-		return
+		return true
 	}
 	reported := false
-	given := make([]bool, len(formals))
+	// An empty argument claims its slot even though it relies
+	// on the default value (LRM 13.5.3, 13.5.4).
+	given := make([]struct{ seen, value bool }, len(formals))
 	fail := func(clause string, at ast.Position, format string, args ...any) {
 		reported = true
 		b.errorf(diag.CodeArgumentCount, clause, at, format, args...)
@@ -46,17 +50,10 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) {
 			switch {
 			case k < 0:
 				fail("13.5.4", a.Pos(), "%q has no argument %q", sym.Name, a.Name)
-			case given[k]:
+			case given[k].seen:
 				fail("13.5.4", a.Pos(), "argument %q of %q is given more than once", a.Name, sym.Name)
 			default:
-				given[k] = a.Value != nil
-			}
-		case *ast.Empty:
-			if named {
-				fail("13.5.4", a.Pos(), "a positional argument of %q follows a named one", sym.Name)
-			} else if i >= len(formals) && !tooMany {
-				tooMany = true
-				fail("13.5", a.Pos(), "%q takes %d arguments, %d given", sym.Name, len(formals), len(e.Args))
+				given[k].seen, given[k].value = true, a.Value != nil
 			}
 		default:
 			switch {
@@ -68,22 +65,24 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) {
 					fail("13.5", a.Pos(), "%q takes %d arguments, %d given", sym.Name, len(formals), len(e.Args))
 				}
 			default:
-				given[i] = true
+				_, empty := a.(*ast.Empty)
+				given[i].seen, given[i].value = true, !empty
 			}
 		}
 	}
 	var missing []string
 	for k, f := range formals {
-		if !given[k] && f.DefaultExpr == nil {
+		if !given[k].value && f.DefaultExpr == nil {
 			missing = append(missing, f.Name)
 		}
 	}
 	if len(missing) > 0 && !reported {
 		b.errorf(diag.CodeArgumentCount, "13.5.3", e.Pos(), "call of %q leaves argument %s without a value", sym.Name, strings.Join(missing, ", "))
 	}
-	if !reported {
+	if !reported && by != nil {
 		b.checkActuals(e, sym, by)
 	}
+	return !reported && len(missing) == 0
 }
 
 // checkActuals checks the actual arguments against the directions of the

@@ -88,8 +88,15 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	}
 	rt := r.Type()
 	widenTo(target, r)
+	b.checkAssignTypes(target, e, rt)
+	return r
+}
+
+// checkAssignTypes also checks a skipped return once the helper's
+// specialization supplies its type (LRM 6.22.3, 13.4.1).
+func (b *binder) checkAssignTypes(target Type, e ast.Expr, rt Type) {
 	if unknownType(target) || unknownType(rt) {
-		return r
+		return
 	}
 	switch AssignmentOf(target, e, rt) {
 	case Incompatible:
@@ -97,7 +104,6 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	case CastRequired:
 		b.errorf(diag.CodeCastRequired, CastClause(target), e.Pos(), "assigning %s to %s needs a cast", rt, target)
 	}
-	return r
 }
 
 // widenTo gives r, the right side of an assignment to something of type target,

@@ -65,6 +65,11 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 		if len(path) == 2 && path[0] == "std" && path[1] == "randomize" {
 			b.scopeRandomizeArgs(e)
 		}
+		if b.env != nil && b.env.cur != nil && b.env.cur.sym != nil && isStaticMethod(b.env.cur.sym) {
+			if param := methodTypeParameter(b.scope, f); param != nil {
+				return b.bindTypeParameterCall(e, f, param)
+			}
+		}
 		res := b.scope.LookupQualifiedAt(path, f.Pos())
 		if res.Symbol == nil && b.unknowableScope(path) {
 			b.bindArgsSelf(e.Args)
@@ -91,6 +96,68 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 	}
 	b.bindArgsSelf(e.Args)
 	return bad(e)
+}
+
+// methodTypeParameter identifies T::h without consulting a default.
+// Only the calling specialization supplies T (LRM 6.20.3, 8.23, 8.25).
+func methodTypeParameter(s *Scope, f *ast.ScopedName) *Symbol {
+	if id, ok := f.Scope.(*ast.Ident); ok {
+		if t := s.Lookup(id.Name).Symbol; t != nil && t.Kind == SymTypeParam {
+			return t
+		}
+	}
+	return nil
+}
+
+// typeParameterMethod checks the selected specialization without
+// executing the call. A skipped invocation must also name an accessible
+// static constant function (LRM 8.18, 8.23, 13.4.3).
+func (b *binder) typeParameterMethod(param *Symbol, f *ast.ScopedName) (*Symbol, *Class) {
+	t := Resolve(b.typeParamType(param))
+	if unknownType(t) || isTypeParam(t) {
+		return nil, nil
+	}
+	cl, _ := t.(*Class)
+	var sym *Symbol
+	if cl != nil {
+		sym = b.classMember(cl, f.Name)
+	}
+	if sym == nil || sym.Kind != SymFunction || !isStaticMethod(sym) {
+		b.errorf(diag.CodeClassRule, "8.23", f.Pos(), "%q does not name a static function", ast.ExprString(f))
+		return nil, nil
+	}
+	if !b.specializedAccess(f, cl, sym) || !b.constantInputs(f, sym) {
+		return nil, nil
+	}
+	return sym, cl
+}
+
+// constantInputs checks the arguments of helpers reached directly
+// or through another constant function (LRM 13.4.3).
+func (b *binder) constantInputs(f ast.Expr, sym *Symbol) bool {
+	for _, arg := range formalArgs(sym) {
+		if arg.Direction == ast.DirOutput || arg.Direction == ast.DirInout || arg.Direction == ast.DirRef {
+			b.notConst("13.4.3", f, "constant function %q has argument %q with direction %s", sym.Name, arg.Name, arg.Direction)
+			return false
+		}
+	}
+	return true
+}
+
+// bindTypeParameterCall prevents recovery from supplying a value for
+// an invalid invocation (LRM 13.4.3).
+func (b *binder) bindTypeParameterCall(e *ast.Call, f *ast.ScopedName, param *Symbol) BoundExpr {
+	sym, cl := b.typeParameterMethod(param, f)
+	if sym == nil {
+		b.bindArgsSelf(e.Args)
+		return bad(e)
+	}
+	before := b.set.Len()
+	call := b.userCall(e, sym, cl)
+	if b.set.Len() != before && b.set.HasErrors() {
+		return bad(e)
+	}
+	return call
 }
 
 // inInstantiable reports whether s is inside a module, interface or program:

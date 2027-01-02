@@ -488,3 +488,231 @@ endmodule`)
 		}
 	}
 }
+
+// T selects the method, whose declaring specialization supplies the
+// default even when a derived class inherits it (LRM 8.13, 8.23, 13.5.3).
+func TestConstantTypeParameterCall(t *testing.T) {
+	m, c := model(t, `module top;
+  class J #(int N=1);
+    extern static function int h(int a=N, int b=1);
+  endclass
+  function int J::h(int a, int b); return N*100+a*10+b; endfunction
+  class D extends J#(7); endclass
+  typedef J#(4) A;
+  class C #(type T=J#(2));
+    static function int f(int n=3); return T::h(.b(n)); endfunction
+    extern static function int g(int n=3);
+  endclass
+  function int C::g(int n); int v=T::h(n); return v; endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		expr string
+		want int64
+	}{
+		{"C#(D)::f()", 773}, {"C#(A)::g(6)", 461},
+		{"C#()::f()", 223}, {"C#(J#(5))::g()", 531},
+		{"C#(D)::g()", 731}, {"C#(A)::f(9)", 449},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if n, ok := got.Int64(); !ok || n != tc.want || len(ds) != 0 {
+			t.Errorf("%s got %v %v, want %d", tc.expr, got, ds, tc.want)
+		}
+	}
+}
+
+// An invalid selection must never get the default helper's value (LRM
+// 8.18, 8.23, 13.4.3). Recursive calls share the caller's depth limit.
+func TestInvalidConstantTypeParameterCall(t *testing.T) {
+	m, c := model(t, `module top;
+  class J; static function int h(); return 3; endfunction endclass
+  class C #(type T=J);
+    static function int f(); return T::h(); endfunction
+    extern static function int g();
+  endclass
+  function int C::g(); return T::h(); endfunction
+  class Missing; endclass
+  class Field; static int h=4; endclass
+  class Task; static task h(); endtask endclass
+  class Instance; function int h(); return 4; endfunction endclass
+  class Hidden; local static function int h(); return 4; endfunction endclass
+  class Restricted; protected static function int h(); return 4; endfunction endclass
+  class State; static int v=4; static function int h(); return v; endfunction endclass
+  class Arg; static function int h(int x); return x; endfunction endclass
+  class Cycle; static function int h(); return C#(Cycle)::f(); endfunction endclass
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, typ := range []string{"int", "Missing", "Field", "Task", "Instance", "Hidden", "Restricted", "State", "Arg", "Cycle"} {
+		for _, fn := range []string{"f", "g"} {
+			expr := "C#(" + typ + ")::" + fn + "()"
+			got, ds := m.Eval(top, parseExprText(t, expr), nil)
+			if !got.Invalid() {
+				t.Errorf("%s supplied %v, diagnostics %v", expr, got, ds)
+			}
+			if typ == "Cycle" && (len(ds) == 0 || ds[0].Code != diag.CodeConstantLimit) {
+				t.Errorf("%s expected a call limit, got %v", expr, ds)
+			}
+		}
+	}
+}
+
+// The caller cannot combine a constant helper with a static property,
+// but a local variable of the same name is permitted (LRM 13.4.3).
+func TestConstantTypeParameterCallerReads(t *testing.T) {
+	m, c := model(t, `module top;
+  class J; static function int h(); return 3; endfunction endclass
+  class C #(type T=J);
+    static int z=4;
+    static function int f(); return z+T::h(); endfunction
+    static function int g(); return T::h()+z; endfunction
+    static function int k(); int z=5; return T::h()+z; endfunction
+  endclass
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, fn := range []string{"f", "g", "k"} {
+		got, ds := m.Eval(top, parseExprText(t, "C#(J)::"+fn+"()"), nil)
+		if fn == "k" {
+			if n, ok := got.Int64(); !ok || n != 8 || len(ds) != 0 {
+				t.Errorf("local z got %v %v, want 8", got, ds)
+			}
+		} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != "13.4.3" {
+			t.Errorf("%s got %v %v, want a nonlocal read", fn, got, ds)
+		}
+	}
+}
+
+// LRM 13.4.3 constrains invocations even in skipped branches. Check
+// the selected method and its arguments without running recursive calls.
+func TestSkippedTypeParameterCall(t *testing.T) {
+	for _, tc := range []struct {
+		method, args, clause string
+	}{
+		{"", "", "8.23"},
+		{"static int bad;", "", "8.23"},
+		{"static task bad(); endtask", "", "8.23"},
+		{"function int bad(); return 1; endfunction", "", "8.23"},
+		{"local static function int bad(); return 1; endfunction", "", "8.18"},
+		{"protected static function int bad(); return 1; endfunction", "", "8.18"},
+		{"static function int bad(int x); return x; endfunction", "", "13.5.3"},
+		{"static function int bad(int x); return x; endfunction", "1,2", "13.5"},
+		{"static function int bad(int x); return x; endfunction", "null", "6.22.3"},
+		{"static function int bad(int x); return x; endfunction", ".x(null)", "6.22.3"},
+		{"static function int bad(H x); return 1; endfunction", "null", ""},
+		{"static function int bad(int x=4); return x; endfunction", ".y(2)", "13.5.4"},
+		{"static function int bad(int x=4); return x; endfunction", ".x(),.x(2)", "13.5.4"},
+		{"static function int bad(int x=4); return x; endfunction", ".x()", ""},
+		{"static function void bad(int x); return; endfunction", "1", "13.4.1"},
+		{`static function string bad(int x); return "abc"; endfunction`, "1", "6.22.4"},
+		{"static function int bad(int x); fork begin end join_none return 3; endfunction", "1", "13.4.3"},
+		{"static function int bad(int x); begin end return 3; endfunction", "1", ""},
+		{"static function int bad(int x); return $urandom(); endfunction", "1", "13.4.3"},
+		{"static function int bad(int x); return $clog2(4); endfunction", "1", ""},
+		{"static function int q(output int a); a=0; return 3; endfunction static function int bad(int x); int v; return q(v); endfunction", "1", "13.4.3"},
+		{"static function int q(input int a); return a; endfunction static function int bad(int x); return q(x); endfunction", "1", ""},
+		{"static function int bad(int x=4); return x; endfunction", ".x(2),.x(3)", "13.5.4"},
+		{"static function int bad(output int x); return 0; endfunction", "v", "13.4.3"},
+		{"static function int bad(inout int x); return x; endfunction", "v", "13.4.3"},
+		{"static function int bad(ref int x); return x; endfunction", "v", "13.4.3"},
+		{"static function int bad(int x=4); return bad(x+1); endfunction", "", ""},
+		{"static function int bad(int x); return x; endfunction", ".x(v)", ""},
+	} {
+		m, c := model(t, `module top;
+  class J; static function int h(); return 3; endfunction endclass
+  class H extends J; `+tc.method+` endclass
+  class C #(type T=J);
+    static function int f(); int v=2; if (0) return T::bad(`+tc.args+`); return T::h(); endfunction
+    extern static function int g();
+  endclass
+  function int C::g(); int v=2; if (0) return T::bad(`+tc.args+`); return T::h(); endfunction
+  class D #(type T=J);
+    static function int f(); if (0) return C#(T)::f(); return T::h(); endfunction
+  endclass
+endmodule`)
+		top := defScope(t, m, c, "top")
+		for _, expr := range []string{"C#(H)::f()", "C#(H)::g()", "D#(H)::f()"} {
+			got, ds := m.Eval(top, parseExprText(t, expr), nil)
+			if tc.clause == "" {
+				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Errorf("%s %s got %v %v, want 3", expr, tc.method, got, ds)
+				}
+			} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != tc.clause {
+				t.Errorf("%s %s got %v %v, want error citing %s", expr, tc.method, got, ds, tc.clause)
+			}
+		}
+	}
+}
+
+// A void helper can be called as a statement (LRM 13.4.1).
+func TestSkippedTypeParameterStatement(t *testing.T) {
+	m, c := model(t, `module top;
+  class J;
+    static function void p(int x); return; endfunction
+    static function int h(); return 3; endfunction
+  endclass
+  class C #(type T=J);
+    static function int f(); if (0) T::p(1); return T::h(); endfunction
+  endclass
+endmodule`)
+	got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "C#(J)::f()"), nil)
+	if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+		t.Errorf("got %v %v, want 3", got, ds)
+	}
+}
+
+// A call of a void function must be a statement. A call used as an
+// initializer or assigned to a variable must also provide a compatible
+// result even in a skipped block (LRM 13.4.1, 6.22.3).
+func TestTypeParameterCallContext(t *testing.T) {
+	for _, tc := range []struct {
+		typ, helper, body, clause string
+	}{
+		{"void", "return;", "return 1+T::p(1);", "13.4.1"},
+		{"void", "return;", "if (T::p(1)) return 2;", "13.4.1"},
+		{"void", "return;", "v=T::p(1);", "13.4.1"},
+		{"void", "return;", "int a=T::p(1); return a;", "13.4.1"},
+		{"string", `return "abc";`, "v=T::p(1);", "6.22.4"},
+		{"string", `return "abc";`, "int a=T::p(1); return a;", "6.22.4"},
+		{"string", `return "abc";`, "string a=T::p(1); return a.len();", ""},
+		{"int", `return $fopen("test.txt");`, "return T::p(1);", "13.4.3"},
+		{"int", "int seed=1; return $dist_uniform(seed,1,4);", "return T::p(1);", "13.4.3"},
+		{"int", `$display("debug"); return $bits(int);`, "return T::p(1);", ""},
+		{"int", "return $countones($unsigned(x));", "return T::p(1);", ""},
+		{"int", "return x;", "return T::p(, .x(1));", "13.5.4"},
+		{"int", "return x;", "return T::p(, .y(1));", ""},
+	} {
+		m, c := model(t, `module top;
+  class H;
+    static function `+tc.typ+` p(int x=3, int y=1); `+tc.helper+` endfunction
+    static function int h(); return 3; endfunction
+  endclass
+  class C #(type T=H);
+    static function int f(int run);
+      int v;
+      if (run) begin `+tc.body+` end
+      return T::h();
+    endfunction
+    extern static function int g(int run);
+  endclass
+  function int C::g(int run);
+    int v;
+    if (run) begin `+tc.body+` end
+    return T::h();
+  endfunction
+endmodule`)
+		top := defScope(t, m, c, "top")
+		exprs := []string{"C#(H)::f(0)", "C#(H)::g(0)"}
+		if strings.Contains(tc.body, "(,") {
+			exprs = append(exprs, "C#(H)::f(1)", "C#(H)::g(1)")
+		}
+		for _, expr := range exprs {
+			got, ds := m.Eval(top, parseExprText(t, expr), nil)
+			if tc.clause == "" {
+				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Errorf("%s %v got %v %v, want 3", expr, tc, got, ds)
+				}
+			} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != tc.clause {
+				t.Errorf("%s %v got %v %v, want error citing %s", expr, tc, got, ds, tc.clause)
+			}
+		}
+	}
+}

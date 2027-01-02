@@ -206,12 +206,18 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	env.Vars, env.cur = it.vars, it
 	defer func() { env.Vars, env.cur = saved, savedCur }()
 
+	// A call through T may make a previously unresolved expression
+	// evaluable. Check the entire caller, including reads before that
+	// call and helpers in skipped branches (LRM 13.4.3).
+	checkRefs := scope != sym.Child || isStaticMethod(sym) && b.m.dependsOn(sym, true).typeCall
+	if checkRefs {
+		defer b.forbidStaticReads()()
+	}
 	defaultScope := sym.Child
 	if scope != sym.Child {
 		// Defaults belong to the scope containing the prototype, even
 		// when the definition omits them (LRM 8.24, 13.5.3).
 		defaultScope = sym.Scope
-		defer b.forbidStaticReads()()
 		// The definition's return type precedes the class qualifier, so
 		// an unqualified name is looked up outside the class (LRM 8.24).
 		var rt Type
@@ -223,14 +229,9 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		if !Matches(it.retType, rt) {
 			return b.notConst("8.24", n.src, "return type of %q does not match its extern declaration", n.Name)
 		}
-		if at, variable := it.nonlocalReference(scope); at != nil {
-			if variable == nil {
-				b.errorf(diag.CodeConstantLimit, "", at.Pos(), "checking references in %q exceeds the specialization work limit", n.Name)
-				env.limit = true
-				return Const{}, false
-			}
-			return b.nonlocalVariable(at, variable)
-		}
+	}
+	if checkRefs && !it.checkReferences(scope) {
+		return Const{}, false
 	}
 	formals := formalArgs(sym)
 	for i := range formals {
