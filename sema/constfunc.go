@@ -206,8 +206,33 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	env.Vars, env.cur = it.vars, it
 	defer func() { env.Vars, env.cur = saved, savedCur }()
 
+	defaultScope := sym.Child
 	if scope != sym.Child {
+		// Defaults belong to the scope containing the prototype, even
+		// when the definition omits them (LRM 8.24, 13.5.3).
+		defaultScope = sym.Scope
 		defer b.forbidStaticReads()()
+		// The definition's return type precedes the class qualifier, so
+		// an unqualified name is looked up outside the class (LRM 8.24).
+		var rt Type
+		outer := sym.Scope.Parent
+		if sameName(fn.ReturnType.PackageQualifier, fn.Scope) {
+			outer = sym.Scope
+		}
+		b.withScope(outer, func() { rt = b.resolveType(&fn.ReturnType) })
+		if !Matches(it.retType, rt) {
+			return b.notConst("8.24", n.src, "return type of %q does not match its extern declaration", n.Name)
+		}
+		for _, a := range formalArgs(sym) {
+			if a.DefaultExpr != nil {
+				if at, prop := b.m.staticReference(sym.Scope, a.DefaultExpr); at != nil {
+					return b.nonlocalStatic(at, prop)
+				}
+			}
+		}
+		if at, prop := b.m.staticReference(scope, fn); at != nil {
+			return b.nonlocalStatic(at, prop)
+		}
 	}
 	formals := formalArgs(sym)
 	for i := range formals {
@@ -220,6 +245,13 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 			return Const{}, false
 		}
 		ft := b.typeOfSymbol(fsym)
+		if scope != sym.Child {
+			var declared Type
+			b.withScope(sym.Scope, func() { declared = b.varType(&formal.Type, formal.UnpackedDims) })
+			if !Matches(declared, ft) {
+				return b.notConst("8.24", n.src, "type of argument %q of %q does not match its extern declaration", formal.Name, n.Name)
+			}
+		}
 		if actual[i] != nil {
 			it.vars[fsym] = b.convAssign(*actual[i], ft)
 			continue
@@ -227,7 +259,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		if formal.DefaultExpr == nil {
 			return b.notConst("13.4.3", n.src, "argument %q of %q has no value", formal.Name, n.Name)
 		}
-		c, ok := it.evalIn(sym.Child, formal.DefaultExpr, ft)
+		c, ok := it.evalIn(defaultScope, formal.DefaultExpr, ft)
 		if !ok {
 			return Const{}, false
 		}

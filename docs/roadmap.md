@@ -1936,6 +1936,10 @@ note under it. The history of how v2.0.1 was built is in git.
       that reads or writes a static property of another specialization
       (`C#(3)::count`), or calls a method on an object of one, has no value
       (LRM 8.25: each specialization has its own static properties, 13.4.3).
+- [ ] `bugfix/out-of-block-matching-vectors`: the declaration check
+      rejects `bit signed [31:0]` for an extern method returning or taking
+      `int` even though the two types match (LRM 6.22.1 e, 8.24).
+      slang accepts both forms.
 - [ ] `bugfix/out-of-block-return-type-declaration`: LRM 8.24's rule that a
       name in a prototype and in the out-of-block declaration's header
       resolve to the same declaration is checked for argument types only,

@@ -131,3 +131,38 @@ func (m *Model) staticBody(sym *Symbol, proto *ast.Function) (*ast.Function, *Sc
 	}
 	return fn, scope
 }
+
+// staticReference checks references even in unevaluated defaults and branches
+// (LRM 13.4.3), without running either (LRM 13.5.3, 12.4). Resolve names in
+// their own blocks so that a local can hide a static property.
+func (m *Model) staticReference(s *Scope, root ast.Node) (bad ast.Expr, property *Symbol) {
+	ast.Inspect(root, func(n ast.Node) bool {
+		if bad != nil || n == nil {
+			return false
+		}
+		if in, ok := m.ScopeOf(n); ok && in != s {
+			bad, property = m.staticReference(in, n)
+			return false
+		}
+		var sym *Symbol
+		switch x := n.(type) {
+		case *ast.PatternItem:
+			// A structure key names a member, not a variable.
+			bad, property = m.staticReference(s, x.Value)
+			return false
+		case *ast.Ident:
+			sym = s.valueAt(x.Name, x.Pos(), x)
+		case *ast.ScopedName:
+			sym = scopedSymbol(s, x)
+		case *ast.MemberSelect:
+			sym = m.declaredMember(s, x)
+		default:
+			return true
+		}
+		if sym != nil && isProperty(sym) && isStaticProperty(sym) {
+			bad, property = n.(ast.Expr), sym
+		}
+		return true
+	})
+	return bad, property
+}

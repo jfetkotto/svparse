@@ -242,3 +242,61 @@ class A; extern static function int f(int a=2); endclass
 		})
 	}
 }
+
+// An extern method's argument and return types must match after resolving
+// typedefs in the specialization of the call (LRM 8.24, 6.22.1).
+func TestExternStaticTypes(t *testing.T) {
+	for _, tc := range []struct {
+		header string
+		valid  bool
+	}{
+		{"I A::f(I x)", true},
+		{"A::T A::f(T x)", true},
+		{"B A::f(int x)", false},
+		{"int A::f(B x)", false},
+		{"int unsigned A::f(int x)", false},
+		{"int A::f(int unsigned x)", false},
+	} {
+		t.Run(tc.header, func(t *testing.T) {
+			m, c := model(t, `typedef int I; typedef byte B;
+class A #(int N=7);
+  typedef int T;
+  extern static function int f(int x);
+endclass
+function `+tc.header+`; return N+x; endfunction
+module top; endmodule`)
+			got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "A#(13)::f(2)"), nil)
+			if tc.valid {
+				if n, ok := got.Int64(); !ok || n != 15 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 15", got, ds)
+				}
+			} else if len(ds) == 0 || ds[0].Clause != "8.24" {
+				t.Fatalf("expected an extern mismatch, got %v %v", got, ds)
+			}
+		})
+	}
+}
+
+// A local or formal with the same name as a static property remains local
+// to the constant function (LRM 13.4.3).
+func TestExternStaticShadowing(t *testing.T) {
+	m, c := model(t, `class A #(int N=7);
+  static int z=4;
+  typedef bit [N:1] T;
+  extern static function T f(int x=2);
+  extern static function int g(int z);
+endclass
+function A::T A::f(int x);
+  if (x == 0) begin int z=1; return z; end
+  return '1;
+endfunction
+function int A::g(int z); return z; endfunction
+module top; endmodule`)
+	top := defScope(t, m, c, "top")
+	for expr, want := range map[string]int64{"A#(9)::f()": 511, "A#(9)::f(0)": 1, "A#(9)::g(17)": 17} {
+		got, ds := m.Eval(top, parseExprText(t, expr), nil)
+		if n, ok := got.Int64(); !ok || n != want || len(ds) != 0 {
+			t.Errorf("%s: got %v %v, want %d", expr, got, ds, want)
+		}
+	}
+}
