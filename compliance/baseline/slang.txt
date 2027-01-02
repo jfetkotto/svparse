@@ -99,3 +99,5 @@ lrm/ch13/13.5.5-bare-recursive-method.sv	false-accept	J::h uses class scope (LRM
 lrm/ch13/13.4.3-skipped-class-file.sv	false-accept	slang skips the helper body. LRM 13.4.3 requires constant system functions (11.2.1), but opening a file (21.3.1) has a side effect.
 lrm/ch13/13.4.3-skipped-class-distribution.sv	false-accept	slang skips the helper body. LRM 13.4.3 requires constant system functions (11.2.1), but the distribution function updates its seed (20.14).
 lrm/ch13/13.4.3-skipped-class-indirect-output.sv	false-accept	slang skips the helper body. LRM 13.4.3 forbids calls to nonconstant functions, including a helper that calls a function with an output argument.
+lrm/ch13/13.4.3-class-parameter-after-default-call.sv	false-accept	LRM 13.5.3 evaluates the selected default at the call. Under 13.4.3 the parameter it reads must be defined before that call.
+lrm/ch13/13.4.3-class-parameter-after-nested-call.sv	false-accept	LRM 13.4.3 counts the parameter read in f at the original call to g, before h is defined.

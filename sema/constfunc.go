@@ -60,6 +60,9 @@ type interp struct {
 	// in (see binder.holdsText).
 	caller *interp
 	env    *Env
+	// Parameter reads count at the original invocation, even inside
+	// a nested helper or an out-of-block definition (LRM 13.4.3).
+	invocation ast.Expr
 	// checked belongs to this evaluation. Recursive calls reuse only
 	// successful reference checks for the exact specialization.
 	checked checkedReferences
@@ -140,6 +143,10 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 
 	ctor := fn.Name == "new" && this != nil
 	it := &interp{b: b, fn: fn, sym: sym, vars: map[*Symbol]Const{}, this: this, caller: caller.cur, env: env}
+	it.invocation = n.src
+	if it.caller != nil && it.caller.invocation != nil {
+		it.invocation = it.caller.invocation
+	}
 	b.withScope(sym.Scope, func() {
 		defer b.useEnv(env)()
 		it.retType = b.returnType(sym)
@@ -189,11 +196,16 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 
 	// A plain function of arguments that were already tried is not run again.
 	var key callMemo
+	classCall := this == nil && b.m.dependsOn(sym, true).classCall
 	memo := this == nil && !isMethod(sym) && !ctor && fn.ReturnType.Name != "void" && !anyObject(actual)
 	if memo {
 		var res Const
 		var hit bool
-		if res, key, hit = env.memoLookup(sym, actual, b.noStaticReads); hit {
+		var at ast.Expr
+		if classCall {
+			at = it.invocation
+		}
+		if res, key, hit = env.memoLookup(sym, actual, b.noStaticReads, at); hit {
 			env.steps++ // a loop of cached calls still pays for them
 			if env.steps > env.MaxSteps {
 				env.limit = true
@@ -211,7 +223,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 
 	// Check class-qualified helpers even on skipped paths. LRM 13.4.3
 	// restricts the entire body regardless of how the class is named.
-	checkRefs := scope != sym.Child || this == nil && b.m.dependsOn(sym, true).classCall
+	checkRefs := scope != sym.Child || classCall
 	if checkRefs {
 		defer b.forbidStaticReads()()
 	}

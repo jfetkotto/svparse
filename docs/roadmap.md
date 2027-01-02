@@ -1955,10 +1955,16 @@ note under it. The history of how v2.0.1 was built is in git.
       Directly recursive nonvoid calls and selections from a function
       result still need parentheses (LRM 13.4.1, 13.4.3, 13.5.5, A.8.2
       footnote 42).
-- [ ] `bugfix/class-type-parameter-constant-members`: in a static function
-      of `class C #(type T=J)`, `return T::h;` has no value when h is a
-      localparam or enum literal. Slang evaluates both (LRM 8.23).
-      Already so on devel.
+- [x] `bugfix/class-type-parameter-constant-members`: inline and out-of-block
+      static constant functions read `T::h` as a class parameter, localparam
+      or enum literal in the specialization that declares it, including
+      inherited constants. Check parameter reads against the original call
+      even through a helper or a selected default (LRM 8.23, 8.25, 13.4.3).
+- [ ] `bugfix/class-constant-call-order-across-expansions`: a macro emitting
+      both `localparam int A=C#(D)::f();` and the later `localparam int h=7;`
+      in D hides the forward read of `T::h` in f. Slang rejects it under
+      LRM 13.4.3. The current check cannot order positions within one
+      expansion or in different files.
 - [ ] `bugfix/skipped-typedef-used-as-value`: a constant function accepts
       `if (0) return T::h;` when h is a typedef of the class supplied for
       T. Slang rejects the type used as a value. Already so on devel.

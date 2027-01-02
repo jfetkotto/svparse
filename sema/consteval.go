@@ -872,6 +872,15 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 		return b.notConst("6.20.2", n.src, "a hierarchical name is not a constant")
 	}
 	if n.Spec != nil {
+		// Check the read, not the binding. A skipped branch or a type
+		// query need not evaluate the selected parameter (LRM 13.4.3).
+		if it := b.env.cur; it != nil && it.invocation != nil && n.Sym.Kind == SymParameter {
+			// Compare macro uses. Different files and tokens of the same
+			// expansion have no relative order in these positions.
+			if writtenBefore(it.invocation.Pos().Outermost(), n.Sym.Pos().Outermost()) {
+				return b.notConst("13.4.3", n.src, "parameter %q is declared after the constant function call", n.Sym.Name)
+			}
+		}
 		if isProperty(n.Sym) {
 			if !isStaticProperty(n.Sym) && b.noObject() {
 				return b.propertyValue(n.src, n.Sym) // which says so
