@@ -223,15 +223,8 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		if !Matches(it.retType, rt) {
 			return b.notConst("8.24", n.src, "return type of %q does not match its extern declaration", n.Name)
 		}
-		for _, a := range formalArgs(sym) {
-			if a.DefaultExpr != nil {
-				if at, prop := b.m.staticReference(sym.Scope, a.DefaultExpr); at != nil {
-					return b.nonlocalStatic(at, prop)
-				}
-			}
-		}
-		if at, prop := b.m.staticReference(scope, fn); at != nil {
-			return b.nonlocalStatic(at, prop)
+		if at, variable := it.nonlocalReference(scope); at != nil {
+			return b.nonlocalVariable(at, variable)
 		}
 	}
 	formals := formalArgs(sym)

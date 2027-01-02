@@ -300,3 +300,46 @@ module top; endmodule`)
 		}
 	}
 }
+
+// LRM 13.4.3 applies to references in skipped code and functions called
+// there. Inspecting a recursive call must not execute it or loop forever.
+func TestExternSkippedReferences(t *testing.T) {
+	for _, tc := range []struct {
+		name, arg, skipped string
+		valid              bool
+	}{
+		{"module default", "g", "return 1;", false},
+		{"module variable", "1", "return g;", false},
+		{"qualified static", "1", "return A::v;", false},
+		{"helper", "1", "return h();", false},
+		{"recursive helper", "1", "return r();", true},
+		{"array index", "1", "int a[2]='{v:1,default:2}; return a[0];", false},
+		{"array assignment", "1", "int a[2]; a='{v:1,default:2}; return a[0];", false},
+		{"struct member", "1", "struct {int v;} a='{v:1}; return a.v;", true},
+		{"shadowed variable", "1", "int g=1; return g;", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, c := model(t, `module top;
+  int g;
+  class A;
+    static int v;
+    static function int h(); return v; endfunction
+    static function int r(); return r(); endfunction
+    extern static function int f(int x=`+tc.arg+`);
+  endclass
+  function int A::f(int x);
+    if (x==0) begin `+tc.skipped+` end
+    return x;
+  endfunction
+endmodule`)
+			got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "A::f(5)"), nil)
+			if tc.valid {
+				if n, ok := got.Int64(); !ok || n != 5 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 5", got, ds)
+				}
+			} else if len(ds) == 0 || ds[0].Clause != "13.4.3" {
+				t.Fatalf("expected a nonlocal reference, got %v %v", got, ds)
+			}
+		})
+	}
+}

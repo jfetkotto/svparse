@@ -132,37 +132,143 @@ func (m *Model) staticBody(sym *Symbol, proto *ast.Function) (*ast.Function, *Sc
 	return fn, scope
 }
 
-// staticReference checks references even in unevaluated defaults and branches
-// (LRM 13.4.3), without running either (LRM 13.5.3, 12.4). Resolve names in
-// their own blocks so that a local can hide a static property.
-func (m *Model) staticReference(s *Scope, root ast.Node) (bad ast.Expr, property *Symbol) {
+// nonlocalReference checks references even in unevaluated defaults and
+// branches (LRM 13.4.3), without running either (LRM 13.5.3, 12.4). Resolve
+// names in their own blocks so a local can hide an outer variable.
+func (it *interp) nonlocalReference(scope *Scope) (ast.Expr, *Symbol) {
+	w := constantReferences{it: it, seen: map[*Symbol]bool{it.sym: true}}
+	w.function(it.sym, it.fn, scope)
+	// Follow even calls in skipped branches. A work list bounds the stack
+	// independently of how many functions call each other.
+	for len(w.todo) > 0 && w.bad == nil {
+		sym := w.todo[0]
+		w.todo = w.todo[1:]
+		fn, ok := sym.Decl.(*ast.Function)
+		if !ok {
+			continue
+		}
+		body := sym.Child
+		if fn.Prototype {
+			fn, body = it.b.m.staticBody(sym, fn)
+		}
+		if fn != nil && body != nil {
+			w.function(sym, fn, body)
+		}
+	}
+	return w.bad, w.variable
+}
+
+type constantReferences struct {
+	it       *interp
+	seen     map[*Symbol]bool
+	todo     []*Symbol
+	local    *Scope
+	bad      ast.Expr
+	variable *Symbol
+}
+
+// function checks defaults at the declaration and locals in the definition
+// (LRM 8.24, 13.5.3).
+func (w *constantReferences) function(sym *Symbol, fn *ast.Function, body *Scope) {
+	w.local = body
+	args := formalArgs(sym)
+	for i := range args {
+		if args[i].DefaultExpr != nil {
+			w.walk(sym.Scope, &args[i])
+		}
+	}
+	for _, d := range fn.Decls {
+		w.walk(body, d)
+	}
+	for _, st := range fn.Stmts {
+		w.walk(body, st)
+	}
+}
+
+func (w *constantReferences) walk(s *Scope, root ast.Node) {
+	if root == nil || w.bad != nil {
+		return
+	}
+	it := w.it
+	b := it.b
+	// A bare key names a member in a structure pattern, but may read
+	// a variable as an index in an array pattern (LRM 10.9.1, 10.9.2).
+	var array *ast.AssignPattern
+	declared := func(e ast.Expr, t *ast.Type, dims []ast.Dim) {
+		if p, ok := unparen(e).(*ast.AssignPattern); ok {
+			b.withScope(s, func() {
+				if len(dims) > 0 || indexedByKey(b.resolveType(t)) {
+					array = p
+				}
+			})
+		}
+	}
 	ast.Inspect(root, func(n ast.Node) bool {
-		if bad != nil || n == nil {
+		if w.bad != nil || n == nil {
 			return false
 		}
-		if in, ok := m.ScopeOf(n); ok && in != s {
-			bad, property = m.staticReference(in, n)
+		if in, ok := b.m.ScopeOf(n); ok && in != s {
+			w.walk(in, n)
 			return false
 		}
 		var sym *Symbol
 		switch x := n.(type) {
+		case *ast.Variable:
+			declared(x.InitialExpr, &x.Type, x.UnpackedDims)
+		case *ast.Arg:
+			declared(x.DefaultExpr, &x.Type, x.UnpackedDims)
+		case *ast.Return:
+			if w.local.Node == it.fn && indexedByKey(it.retType) {
+				array, _ = unparen(x.Value).(*ast.AssignPattern)
+			}
+		case *ast.Assign:
+			if p, ok := unparen(x.RHS).(*ast.AssignPattern); ok {
+				if id, ok := unparen(x.LHS).(*ast.Ident); ok {
+					if v := s.valueAt(id.Name, id.Pos(), id); v != nil && indexedByKey(b.typeOfSymbol(v)) {
+						array = p
+					}
+				}
+			}
+		case *ast.AssignPattern:
+			if x.Type != nil {
+				b.withScope(s, func() {
+					if indexedByKey(b.typeFromName(x.Type)) {
+						array = x
+					}
+				})
+			}
+			if array == x {
+				for _, item := range x.Items {
+					if pi, ok := item.(*ast.PatternItem); ok && pi.Key != nil && keyIsName(pi.Key) {
+						w.walk(s, pi.Key)
+						if w.bad != nil {
+							return false
+						}
+					}
+				}
+			}
 		case *ast.PatternItem:
-			// A structure key names a member, not a variable.
-			bad, property = m.staticReference(s, x.Value)
-			return false
+			if x.Key != nil && keyIsName(x.Key) {
+				w.walk(s, x.Value)
+				return false
+			}
+		case *ast.Call:
+			if fn := calledByName(s, x); fn != nil && !w.seen[fn] {
+				w.seen[fn] = true
+				w.todo = append(w.todo, fn)
+			}
 		case *ast.Ident:
 			sym = s.valueAt(x.Name, x.Pos(), x)
 		case *ast.ScopedName:
 			sym = scopedSymbol(s, x)
 		case *ast.MemberSelect:
-			sym = m.declaredMember(s, x)
-		default:
-			return true
+			if member := b.m.declaredMember(s, x); member != nil && isStaticProperty(member) {
+				sym = member
+			}
 		}
-		if sym != nil && isProperty(sym) && isStaticProperty(sym) {
-			bad, property = n.(ast.Expr), sym
+		if sym != nil && neverConstant(sym) && !inScope(sym.Scope, w.local) {
+			w.bad, w.variable = n.(ast.Expr), sym
 		}
 		return true
 	})
-	return bad, property
 }

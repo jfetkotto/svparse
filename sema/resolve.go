@@ -100,9 +100,9 @@ type binder struct {
 	// noStaticReads follows class arguments and extern static methods into calls,
 	// where static properties are nonlocal variables (LRM 13.4.3).
 	noStaticReads bool
-	// staticRead marks a forbidden read so specializeArgs can report it
+	// nonlocalRead marks a forbidden read so specializeArgs can report it
 	// without forwarding other failures to evaluate a default.
-	staticRead ast.Expr
+	nonlocalRead ast.Expr
 	// operands holds the replications met as an operand in braces, which judge a
 	// multiplier of zero (see join).
 	operands map[*ast.Replicate]bool

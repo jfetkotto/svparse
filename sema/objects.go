@@ -369,10 +369,13 @@ func (b *binder) scratch(o *object) *interp {
 
 func (it *interp) done() { it.restore() }
 
-// nonlocalStatic records a forbidden reference even when a class default
+// nonlocalVariable records a forbidden reference even when a class default
 // would otherwise suppress the failed evaluation (LRM 13.4.3).
-func (b *binder) nonlocalStatic(at ast.Expr, sym *Symbol) (Const, bool) {
-	b.staticRead = at
+func (b *binder) nonlocalVariable(at ast.Expr, sym *Symbol) (Const, bool) {
+	b.nonlocalRead = at
+	if !isStaticProperty(sym) {
+		return b.notConst("13.4.3", at, "variable %q is not local to the constant function", sym.Name)
+	}
 	return b.notConst("13.4.3", at, "static property %q is not local to the constant function", sym.Name)
 }
 
@@ -386,7 +389,7 @@ func (b *binder) staticValue(at ast.Expr, sym *Symbol) (Const, bool) {
 		return b.notConst("11.2.1", at, "%q is not a constant", sym.Name)
 	}
 	if b.noStaticReads {
-		return b.nonlocalStatic(at, sym)
+		return b.nonlocalVariable(at, sym)
 	}
 	if v, ok := env.statics[sym]; ok {
 		return v, true
