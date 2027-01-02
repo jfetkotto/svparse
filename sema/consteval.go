@@ -733,6 +733,11 @@ func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 	switch n := be.(type) {
 	case *BBad:
+		// A select on a bare method already has a specific error (LRM
+		// 13.4.1). Report it even when binding happened in another pass.
+		if b.bareMethodSelect(b.scope, n.Source()) {
+			return Const{}, false
+		}
 		// A name that did not bind may belong to the type supplied for
 		// a class parameter (LRM 8.25). Leave missing names to the name
 		// check. This also applies when one parameter reads another.
