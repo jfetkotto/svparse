@@ -912,6 +912,14 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.noteDeclConcat(w.scope, n.Name, n.DefaultExpr)
 		w.c.typeParamCycle(w.scope, n)
 		w.c.paramTypedefLater(w.scope, n)
+		// A class localparam always takes its initializer (LRM 6.20.4).
+		if w.scope != nil && w.scope.Kind == ScopeClass && w.c.suppress == 0 {
+			if sym, ok := w.scope.Own(n.Name); ok && sym.Decl == n && ParamIsLocal(sym) {
+				if d, bad := w.c.m.badClassDefault(w.scope, n); bad {
+					w.c.set.Add(d)
+				}
+			}
+		}
 		if !n.IsSpecparam {
 			w.c.noSpecparams(w.scope, n)
 			w.c.noHierarchy(w.scope, n.DefaultExpr)

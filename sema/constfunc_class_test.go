@@ -190,3 +190,22 @@ func TestConstantFunctionClasses(t *testing.T) {
 		}
 	}
 }
+
+// A call memoized outside class parameter evaluation must not hide a
+// nonlocal variable from the check inside it (LRM 13.4.3).
+func TestClassArgumentMemo(t *testing.T) {
+	m, c := model(t, `module top;
+  class A; static int z=5; endclass
+  function automatic int read_z(); return A::z; endfunction
+endmodule`)
+	b := m.newBinder(defScope(t, m, c, "top"))
+	defer b.evaluation()()
+	e := b.bindSelf(parseExprText(t, "read_z()"))
+	if _, ok := b.eval(e); !ok || len(b.env.memo) == 0 {
+		t.Fatalf("call not memoized: %v", b.diags())
+	}
+	defer b.inClassArgument()()
+	if _, ok := b.eval(e); ok || len(b.diags()) != 1 || b.diags()[0].Clause != "13.4.3" {
+		t.Fatalf("expected nonlocal static read, got %v", b.diags())
+	}
+}

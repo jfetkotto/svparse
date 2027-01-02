@@ -220,8 +220,11 @@ func sameConst(a, b Const, depth int) bool {
 // touch anything but its own variables), so the only calls left out are those
 // that wrote a class static or made an object, which Env.effects counts.
 type callMemo struct {
-	sym *Symbol
-	h   uint64
+	// A function may have read a static property outside class parameter
+	// evaluation, which must reject that read (LRM 13.4.3).
+	classArgument bool
+	sym           *Symbol
+	h             uint64
 }
 
 type callResult struct {
@@ -231,8 +234,8 @@ type callResult struct {
 
 // memoLookup finds the value of calling sym with the arguments, or reports a
 // miss together with the key to store a result under.
-func (env *Env) memoLookup(sym *Symbol, args []*Const) (Const, callMemo, bool) {
-	k := callMemo{sym: sym, h: uint64(len(args))}
+func (env *Env) memoLookup(sym *Symbol, args []*Const, classArgument bool) (Const, callMemo, bool) {
+	k := callMemo{sym: sym, h: uint64(len(args)), classArgument: classArgument}
 	for _, a := range args {
 		k.h *= 1099511628211
 		if a != nil {

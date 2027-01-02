@@ -373,6 +373,15 @@ func (it *interp) done() { it.restore() }
 // (LRM 8.9).
 func (b *binder) staticValue(at ast.Expr, sym *Symbol) (Const, bool) {
 	env := b.environment()
+	// Outside a constant function a static property is a variable, even
+	// when a localparam reads it indirectly (LRM 11.2.1).
+	if env.cur == nil {
+		return b.notConst("11.2.1", at, "%q is not a constant", sym.Name)
+	}
+	if b.classArgument {
+		b.staticRead = at
+		return b.notConst("13.4.3", at, "static property %q is not local to the constant function", sym.Name)
+	}
 	if v, ok := env.statics[sym]; ok {
 		return v, true
 	}

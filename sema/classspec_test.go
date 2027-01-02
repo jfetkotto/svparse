@@ -279,3 +279,46 @@ endmodule
 		t.Errorf("CheckNames after CheckStatements: errors on lines %v, want %v", got, want)
 	}
 }
+
+// Only a selected default reads the property (LRM 6.20.1, 8.23, 11.2.1).
+func TestClassDefaultProperty(t *testing.T) {
+	for _, tc := range []struct{ decl, expr, clause string }{
+		{"static int", "z", "11.2.1"},
+		{"static const int", "z+1", "11.2.1"},
+		{"static int", "A#(N)::z", "11.2.1"},
+		{"static const int", "A#(3)::z", "11.2.1"},
+		{"int", "$bits(z)", "8.23"},
+		{"int", "$bits(A#(N)::z)", "8.23"},
+		{"static int", "$bits(z)", ""},
+		{"static const int", "$bits(A#(N)::z)", ""},
+		{"localparam int", "z", ""},
+	} {
+		for _, arg := range []string{"", "5", ".M(5)"} {
+			src := "class A #(int N=3); " + tc.decl + " z=5;" +
+				"class C #(int M=" + tc.expr + "); typedef bit [M:1] V; endclass endclass " +
+				"module top; A#(9)::C#(" + arg + ")::V x; endmodule"
+			ds := checkNames(t, src)
+			if arg == "" && tc.clause != "" {
+				if len(ds) != 1 || ds[0].Clause != tc.clause {
+					t.Errorf("%s: want %s, got %v", src, tc.clause, ds)
+				}
+			} else if len(ds) != 0 {
+				t.Errorf("%s: %v", src, ds)
+			}
+		}
+	}
+}
+
+// A struct pattern key names a field. Only the value reads a property
+// of the same name (LRM 10.9.2, 11.2.1).
+func TestClassDefaultPatternValue(t *testing.T) {
+	const src = `typedef struct packed {int z;} rec;
+class A #(int N=3);
+  static int z=5;
+  class C #(rec M='{z:z}); typedef bit [M.z:1] V; endclass
+endclass
+module top; A#(9)::C#(.M())::V x; endmodule`
+	if ds := checkNames(t, src); len(ds) != 1 || ds[0].Code != diag.CodeNotConstant || ds[0].Range.Character != 22 {
+		t.Fatalf("expected a nonconstant value at the second z, got %v", ds)
+	}
+}

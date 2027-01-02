@@ -473,6 +473,11 @@ func (m *Model) badParameterList(s *Scope, sym *Symbol, ovs []ast.ParamOverride,
 		}
 	}
 	for _, p := range params {
+		if !given[p] && ovs != nil {
+			if d, bad := m.badClassDefault(sym.Child, p); bad {
+				return d, true
+			}
+		}
 		if p.DefaultExpr != nil || given[p] {
 			continue
 		}
@@ -486,6 +491,65 @@ func (m *Model) badParameterList(s *Scope, sym *Symbol, ovs []ast.ParamOverride,
 		return bad(diag.CodeClassRule, "8.25", at, "parameter %q of class %q has no default and is not given a value", p.Name, cl.Name)
 	}
 	return diag.Diagnostic{}, false
+}
+
+// badClassDefault checks the selected value default in its declaring scope.
+// A static property has an initializer the evaluator may read in a method,
+// but even a const property is a variable (LRM 6.20.1, 8.19, 11.2.1).
+// A type query need not read its value, but still needs access (LRM 8.23).
+func (m *Model) badClassDefault(s *Scope, p *ast.Parameter) (diag.Diagnostic, bool) {
+	if s == nil || p.Type.Name == "type" || p.DefaultExpr == nil {
+		return diag.Diagnostic{}, false
+	}
+	var d diag.Diagnostic
+	var visit func(ast.Expr, bool)
+	visit = func(e ast.Expr, query bool) {
+		ast.Inspect(e, func(n ast.Node) bool {
+			if d.Code != "" {
+				return false
+			}
+			var sym *Symbol
+			switch x := n.(type) {
+			case *ast.PatternItem:
+				visit(x.Value, query)
+				return false
+			case *ast.TypeRef:
+				visit(x.X, true)
+				return false
+			case *ast.Call:
+				if id, ok := x.Func.(*ast.Ident); ok && typeQueries[id.Name] && len(x.Args) > 0 {
+					visit(x.Args[0], true)
+					for _, arg := range x.Args[1:] {
+						visit(arg, query)
+					}
+					return false
+				}
+				return x.With == nil
+			case *ast.Ident:
+				sym = s.valueAt(x.Name, x.Pos(), x)
+				if sym != nil && m.mayInherit(s, x.Name, x.Pos(), sym) {
+					return false
+				}
+			case *ast.ScopedName:
+				sym = scopedSymbol(s, x)
+			default:
+				return true
+			}
+			if sym == nil || !isProperty(sym) {
+				return false
+			}
+			if !isStaticProperty(sym) && inScope(s.Parent, sym.Scope) {
+				d = diag.Diagnostic{Code: diag.CodeClassRule, Clause: "8.23", Severity: diag.Error, Range: n.Pos(),
+					Message: fmt.Sprintf("non-static property %q of the enclosing class requires a handle", sym.Name)}
+			} else if !query {
+				d = diag.Diagnostic{Code: diag.CodeNotConstant, Clause: "11.2.1", Severity: diag.Error, Range: n.Pos(),
+					Message: fmt.Sprintf("%q is not a constant", sym.Name)}
+			}
+			return false
+		})
+	}
+	visit(p.DefaultExpr, false)
+	return d, d.Code != ""
 }
 
 // localParam reports whether s itself declares name as a parameter.

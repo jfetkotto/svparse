@@ -514,7 +514,7 @@ func typeString(t Type) string {
 
 // overridesText is "#(a, .n v)" for a parameter value list, "" for none.
 func overridesText(os []ParamOverride) string {
-	if len(os) == 0 {
+	if os == nil {
 		return ""
 	}
 	texts := make([]string, len(os))
