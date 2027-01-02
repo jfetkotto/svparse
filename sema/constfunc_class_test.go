@@ -997,3 +997,50 @@ endmodule`
 		}
 	}
 }
+
+// Selecting from a method result requires an explicit argument list,
+// unlike selecting from an ordinary class parameter (LRM 13.4.1).
+func TestBareMethodSelect(t *testing.T) {
+	for _, tc := range []struct {
+		expr string
+		want int64
+	}{
+		{"T::h[0]", -1}, {"T::h[1:0]", -1}, {"T::h[0+:2]", -1}, {"T::p.k", -1},
+		{"T::h()[0]", 1}, {"T::h()[1:0]", 3}, {"T::h()[0+:2]", 3}, {"T::p().k", 3},
+		{"J::v[0]", 1}, {"J::v[1:0]", 3},
+	} {
+		for _, qualifier := range []string{"T", "J"} {
+			expr := strings.ReplaceAll(tc.expr, "T::", qualifier+"::")
+			m, c := model(t, `module top;
+  class J;
+    localparam int v=3;
+    typedef struct packed {int k;} S;
+    static function int h(); return 3; endfunction
+    static function S p(); return '{k:3}; endfunction
+  endclass
+  class C #(type T=J);
+    static function int f(); return `+expr+`; endfunction
+    extern static function int g();
+  endclass
+  function int C::g(); if(0) return `+expr+`; return 3; endfunction
+endmodule`)
+			top := defScope(t, m, c, "top")
+			for _, fn := range []string{"f", "g"} {
+				got, ds := m.Eval(top, parseExprText(t, "C#(J)::"+fn+"()"), nil)
+				if tc.want < 0 {
+					if !got.Invalid() || len(ds) == 0 || ds[0].Clause != "13.4.1" {
+						t.Errorf("%s in %s got %v %v, want 13.4.1", expr, fn, got, ds)
+					}
+					continue
+				}
+				want := tc.want
+				if fn == "g" {
+					want = 3
+				}
+				if n, ok := got.Int64(); !ok || n != want || len(ds) != 0 {
+					t.Errorf("%s in %s got %v %v, want %d", expr, fn, got, ds, want)
+				}
+			}
+		}
+	}
+}

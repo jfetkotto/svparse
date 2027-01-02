@@ -534,13 +534,21 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			w.walk(in, n)
 			return false
 		}
+		if b.bareMethodSelect(s, n) {
+			w.bad = n
+			return false
+		}
 		var sym *Symbol
 		node := n
 		if f, ok := n.(*ast.ScopedName); ok {
-			var cl *Class
-			sym, cl = b.scopedOperand(s, f)
-			if sym == nil && cl != nil {
-				b.errorf(diag.CodeUndeclared, "8.23", f.Pos(), "class %s has no member %q", cl.Name, f.Name)
+			var t Type
+			sym, t = b.scopedOperand(s, f)
+			if sym == nil && t != nil {
+				if cl, ok := t.(*Class); ok {
+					b.errorf(diag.CodeUndeclared, "8.23", f.Pos(), "class %s has no member %q", cl.Name, f.Name)
+				} else {
+					b.errorf(diag.CodeClassRule, "8.23", f.Pos(), "%s is not a class or covergroup type", t)
+				}
 				w.bad = f
 				return false
 			}

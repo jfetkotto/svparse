@@ -1952,12 +1952,16 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/class-type-parameter-call-without-parentheses`: evaluate
       `T::h` and `J::h` with the same defaults and skipped-call checks as
       `T::h()` and `J::h()` in inline and out-of-block constant functions.
-      Directly recursive nonvoid calls still need parentheses (LRM
-      13.5.5, A.8.2 footnote 42, 13.4.3).
+      Directly recursive nonvoid calls and selections from a function
+      result still need parentheses (LRM 13.4.1, 13.4.3, 13.5.5, A.8.2
+      footnote 42).
 - [ ] `bugfix/class-type-parameter-constant-members`: in a static function
       of `class C #(type T=J)`, `return T::h;` has no value when h is a
       localparam or enum literal. Slang evaluates both (LRM 8.23).
       Already so on devel.
+- [ ] `bugfix/skipped-typedef-used-as-value`: a constant function accepts
+      `if (0) return T::h;` when h is a typedef of the class supplied for
+      T. Slang rejects the type used as a value. Already so on devel.
 - [ ] `bugfix/bits-of-typedef-selected-through-type-parameter`: in a
       static function, `$bits(T::h)` gives no value when T names a class
       with `typedef bit [6:0] h;`. Slang gives 7. Check the restriction

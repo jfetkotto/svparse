@@ -156,6 +156,9 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 	b.depth++
 	defer func() { b.depth-- }()
 
+	if b.bareMethodSelect(b.scope, e) {
+		return bad(e)
+	}
 	switch e := e.(type) {
 	case *ast.AssignPattern:
 		if e.Type != nil {
