@@ -312,15 +312,9 @@ func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Env) {
 			}
 			return
 		}
-		if id, ok := f.Scope.(*ast.Ident); ok {
-			if t := s.Lookup(id.Name).Symbol; t != nil && t.Kind == SymTypeParam {
-				cl, _ = Resolve(b.typeParamType(t)).(*Class)
-				fn = nil
-				if cl != nil {
-					fn = b.classMember(cl, f.Name)
-				}
-				return
-			}
+		if param := methodTypeParameter(s, f); param != nil {
+			fn, cl = b.typeParameterMethod(param, f.Name)
+			return
 		}
 		if path, ok := scopedPath(f); ok && fn != nil && isMethod(fn) {
 			cl = b.exprScope(f, path)

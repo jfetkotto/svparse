@@ -488,3 +488,95 @@ endmodule`)
 		}
 	}
 }
+
+// T selects the method, whose declaring specialization supplies the
+// default even when a derived class inherits it (LRM 8.13, 8.23, 13.5.3).
+func TestConstantTypeParameterCall(t *testing.T) {
+	m, c := model(t, `module top;
+  class J #(int N=1);
+    extern static function int h(int a=N, int b=1);
+  endclass
+  function int J::h(int a, int b); return N*100+a*10+b; endfunction
+  class D extends J#(7); endclass
+  typedef J#(4) A;
+  class C #(type T=J#(2));
+    static function int f(int n=3); return T::h(.b(n)); endfunction
+    extern static function int g(int n=3);
+  endclass
+  function int C::g(int n); int v=T::h(n); return v; endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		expr string
+		want int64
+	}{
+		{"C#(D)::f()", 773}, {"C#(A)::g(6)", 461},
+		{"C#()::f()", 223}, {"C#(J#(5))::g()", 531},
+		{"C#(D)::g()", 731}, {"C#(A)::f(9)", 449},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if n, ok := got.Int64(); !ok || n != tc.want || len(ds) != 0 {
+			t.Errorf("%s got %v %v, want %d", tc.expr, got, ds, tc.want)
+		}
+	}
+}
+
+// An invalid selection must never get the default helper's value (LRM
+// 8.18, 8.23, 13.4.3). Recursive calls share the caller's depth limit.
+func TestInvalidConstantTypeParameterCall(t *testing.T) {
+	m, c := model(t, `module top;
+  class J; static function int h(); return 3; endfunction endclass
+  class C #(type T=J);
+    static function int f(); return T::h(); endfunction
+    extern static function int g();
+  endclass
+  function int C::g(); return T::h(); endfunction
+  class Missing; endclass
+  class Field; static int h=4; endclass
+  class Task; static task h(); endtask endclass
+  class Instance; function int h(); return 4; endfunction endclass
+  class Hidden; local static function int h(); return 4; endfunction endclass
+  class Restricted; protected static function int h(); return 4; endfunction endclass
+  class State; static int v=4; static function int h(); return v; endfunction endclass
+  class Arg; static function int h(int x); return x; endfunction endclass
+  class Cycle; static function int h(); return C#(Cycle)::f(); endfunction endclass
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, typ := range []string{"int", "Missing", "Field", "Task", "Instance", "Hidden", "Restricted", "State", "Arg", "Cycle"} {
+		for _, fn := range []string{"f", "g"} {
+			expr := "C#(" + typ + ")::" + fn + "()"
+			got, ds := m.Eval(top, parseExprText(t, expr), nil)
+			if !got.Invalid() {
+				t.Errorf("%s supplied %v, diagnostics %v", expr, got, ds)
+			}
+			if typ == "Cycle" && (len(ds) == 0 || ds[0].Code != diag.CodeConstantLimit) {
+				t.Errorf("%s expected a call limit, got %v", expr, ds)
+			}
+		}
+	}
+}
+
+// The caller cannot combine a constant helper with a static property,
+// but a local variable of the same name is permitted (LRM 13.4.3).
+func TestConstantTypeParameterCallerReads(t *testing.T) {
+	m, c := model(t, `module top;
+  class J; static function int h(); return 3; endfunction endclass
+  class C #(type T=J);
+    static int z=4;
+    static function int f(); return z+T::h(); endfunction
+    static function int g(); return T::h()+z; endfunction
+    static function int k(); int z=5; return T::h()+z; endfunction
+  endclass
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, fn := range []string{"f", "g", "k"} {
+		got, ds := m.Eval(top, parseExprText(t, "C#(J)::"+fn+"()"), nil)
+		if fn == "k" {
+			if n, ok := got.Int64(); !ok || n != 8 || len(ds) != 0 {
+				t.Errorf("local z got %v %v, want 8", got, ds)
+			}
+		} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != "13.4.3" {
+			t.Errorf("%s got %v %v, want a nonlocal read", fn, got, ds)
+		}
+	}
+}

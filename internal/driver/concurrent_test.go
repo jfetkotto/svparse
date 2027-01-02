@@ -59,6 +59,7 @@ func concurrentSource(n int) string {
     class nested #(type T = outer_bits #(K)); typedef T::vec V; endclass
   endclass
   function int outer_bits::width(int extra); return K + extra; endfunction
+  class via_type #(type T = outer_bits #(9)); static function int width(); return T::width(); endfunction endclass
   class bits_derived extends bits_base #(7); endclass
   class bits_alias #(type T = bits_derived) extends T; typedef T::vec V; endclass
   class nil; logic [7:0] v; endclass class cons #(type T = nil); static T t; typedef logic [$bits(t.v):0] D; D v; endclass
@@ -99,6 +100,7 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
   bit_child%[1]d #(5) bits_child();
   bits_alias #(bits_derived)::V v_bits;
   outer_bits #(9)::nested #()::V v_nested;
+  localparam int TYPE_BITS = via_type #(outer_bits #(7))::width();
   localparam int EXTERN_BITS = outer_bits #(9)::width();
   localparam int NESTED_BITS = $bits(v_nested);
   localparam int ALIAS_BITS = $bits(v_bits);

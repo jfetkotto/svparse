@@ -64,10 +64,10 @@ func (m *Model) derivesFrom(cs, base *Scope) bool {
 	return false
 }
 
-// aliasAccess checks the actual declaring specialization. Protected access
+// specializedAccess checks the actual declaring specialization. Protected access
 // follows the bases of the enclosing class, including a base supplied as a
 // type parameter (LRM 8.18, 8.25).
-func (b *binder) aliasAccess(t *ast.Type, cl *Class, member *Symbol) bool {
+func (b *binder) specializedAccess(t ast.Node, cl *Class, member *Symbol) bool {
 	access := memberAccess(member)
 	if access == "" {
 		return true

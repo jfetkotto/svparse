@@ -1936,11 +1936,10 @@ note under it. The history of how v2.0.1 was built is in git.
       that reads or writes a static property of another specialization
       (`C#(3)::count`), or calls a method on an object of one, has no value
       (LRM 8.25: each specialization has its own static properties, 13.4.3).
-- [ ] `bugfix/constant-call-through-class-type-parameter`: a static
-      function of `class C #(type T=J)` executing `return T::h();` leaves
-      `localparam int Y=C#(J)::f();` without a value for both inline and
-      out-of-block definitions of f. With `J::h()` returning 3, slang
-      gives Y the value 3 (LRM 6.20.3, 13.4.3).
+- [x] `bugfix/constant-call-through-class-type-parameter`: inline and
+      out-of-block static constant functions now resolve `T::h()` through
+      the actual class type, including inherited methods, and use its
+      specialization for defaults and evaluation (LRM 8.23, 13.4.3).
 - [ ] `bugfix/out-of-block-matching-vectors`: the declaration check
       rejects `bit signed [31:0]` for an extern method returning or taking
       `int` even though the two types match (LRM 6.22.1 e, 8.24).

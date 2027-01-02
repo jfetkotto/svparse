@@ -648,7 +648,7 @@ func (b *binder) aliasMember(t *ast.Type) Type {
 	if member == nil || member.Kind != SymTypedef && member.Kind != SymTypeParam {
 		return Invalid
 	}
-	if !b.aliasAccess(t, cl, member) {
+	if !b.specializedAccess(t, cl, member) {
 		return Invalid
 	}
 	base := b.aliasBase(t, cl, member)

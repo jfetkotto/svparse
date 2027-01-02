@@ -29,6 +29,9 @@ type dependence struct {
 	// out is set if it names something by a hierarchical name (LRM 23.6), or
 	// calls what may be found upward (LRM 23.8.1), or away is.
 	out bool
+	// typeCall marks a call through a type parameter whose helper can
+	// only be checked in a specialization (LRM 8.23, 13.4.3).
+	typeCall bool
 }
 
 // fixed reports whether a declaration means the same whatever values the
@@ -238,6 +241,11 @@ func (w *dependWalk) walk(s *Scope, n ast.Node) {
 		}
 		if t, ok := x.(*ast.Type); ok && t.InterfacePort != "" {
 			w.away = true
+		}
+		if call, ok := x.(*ast.Call); ok && !w.typeCall {
+			if f, ok := call.Func.(*ast.ScopedName); ok {
+				w.typeCall = methodTypeParameter(s, f) != nil
+			}
 		}
 		w.out = w.out || w.away || w.leaves(s, x)
 		refs.found = refs.found[:0]

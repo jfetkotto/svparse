@@ -65,6 +65,11 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 		if len(path) == 2 && path[0] == "std" && path[1] == "randomize" {
 			b.scopeRandomizeArgs(e)
 		}
+		if b.env != nil && b.env.cur != nil && b.env.cur.sym != nil && isStaticMethod(b.env.cur.sym) {
+			if param := methodTypeParameter(b.scope, f); param != nil {
+				return b.bindTypeParameterCall(e, f, param)
+			}
+		}
 		res := b.scope.LookupQualifiedAt(path, f.Pos())
 		if res.Symbol == nil && b.unknowableScope(path) {
 			b.bindArgsSelf(e.Args)
@@ -91,6 +96,49 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 	}
 	b.bindArgsSelf(e.Args)
 	return bad(e)
+}
+
+// methodTypeParameter identifies T::h without consulting a default.
+// Only the calling specialization supplies T (LRM 6.20.3, 8.23, 8.25).
+func methodTypeParameter(s *Scope, f *ast.ScopedName) *Symbol {
+	if id, ok := f.Scope.(*ast.Ident); ok {
+		if t := s.Lookup(id.Name).Symbol; t != nil && t.Kind == SymTypeParam {
+			return t
+		}
+	}
+	return nil
+}
+
+// typeParameterMethod gives the same target to evaluation and the
+// reference check, including inherited helpers (LRM 8.13, 13.4.3).
+func (b *binder) typeParameterMethod(param *Symbol, name string) (*Symbol, *Class) {
+	if cl, ok := Resolve(b.typeParamType(param)).(*Class); ok {
+		return b.classMember(cl, name), cl
+	}
+	return nil, nil
+}
+
+// bindTypeParameterCall checks the selected helper before allowing it
+// to supply a value, even if argument binding recovers (LRM 8.23, 13.4.3).
+func (b *binder) bindTypeParameterCall(e *ast.Call, f *ast.ScopedName, param *Symbol) BoundExpr {
+	sym, cl := b.typeParameterMethod(param, f.Name)
+	if cl == nil {
+		b.bindArgsSelf(e.Args)
+		return bad(e)
+	}
+	if sym == nil || sym.Kind != SymFunction || !isStaticMethod(sym) {
+		b.errorf(diag.CodeClassRule, "8.23", f.Pos(), "%q does not name a static function", ast.ExprString(f))
+		return bad(e)
+	}
+	if !b.specializedAccess(f, cl, sym) {
+		return bad(e)
+	}
+	before := b.set.Len()
+	call := b.userCall(e, sym, cl)
+	if b.set.Len() != before && b.set.HasErrors() {
+		return bad(e)
+	}
+	return call
 }
 
 // inInstantiable reports whether s is inside a module, interface or program:
