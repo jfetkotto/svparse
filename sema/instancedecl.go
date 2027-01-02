@@ -85,7 +85,13 @@ func (in *Instance) checkAliasMember(s *Scope, t *ast.Type) []diag.Diagnostic {
 	b := in.binder(s)
 	if cl, ok := Resolve(typ).(*Class); ok {
 		member := b.classMember(cl, t.Name)
-		if member != nil && member.Kind.IsType() || member == nil && b.openClass(cl) {
+		if member != nil && member.Kind.IsType() {
+			if b.aliasAccess(t, cl, member) && len(t.PackedDims) != 0 {
+				b.aliasBase(t, cl, member)
+			}
+			return b.diags()
+		}
+		if member == nil && b.openClass(cl) {
 			return nil
 		}
 	}

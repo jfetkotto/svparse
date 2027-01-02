@@ -52,6 +52,9 @@ func concurrentSource(n int) string {
   typedef node node_t; class via extends node_t; endclass
   function automatic int cyc(cyc_a a, via v, node n); n = 1 ? v : n; return a.w + (n == null); endfunction
   class box #(type T = node, int K = 1); T v; node keep = v; logic [K-1:0] k = '1; function T get(); return v; endfunction endclass
+  class bits_base #(int K = 1); protected typedef bit [K-1:0] vec; endclass
+  class bits_derived extends bits_base #(7); endclass
+  class bits_alias #(type T = bits_derived) extends T; typedef T::vec V; endclass
   class nil; logic [7:0] v; endclass class cons #(type T = nil); static T t; typedef logic [$bits(t.v):0] D; D v; endclass
   class down #(int i = 0); static function int f(); if (i <= 0) return 1; return $bits(down #(i-1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; A v; endclass
   class thr #(int n = 1, type T = logic [n:0]) extends box #(T, n); static down #(n) h; localparam int V = $bits(h.v) + $bits(v); class in #(int j = n); localparam int W = V + j; endclass localparam int U = thr #(n + 1)::in #(V)::W; static function T g(T a); return a; endfunction endclass
@@ -88,6 +91,8 @@ module rc%[1]d (ifc%[1]d port); logic [7:0] v; assign v = port.s; rc%[1]d r (.po
 module bit_child%[1]d #(parameter int W = 2); logic [W-1:0] d; endmodule
 module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (input logic [W-1:0] a, output s_t o);
   bit_child%[1]d #(5) bits_child();
+  bits_alias #(bits_derived)::V v_bits;
+  localparam int ALIAS_BITS = $bits(v_bits);
   localparam int CHILD_BITS = $bits(bits_child.d);
   logic [CHILD_BITS-1:0] sized_from_child;
   localparam int D = sum(W) + 1;

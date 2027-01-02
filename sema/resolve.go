@@ -590,7 +590,7 @@ func (b *binder) typedefType(sym *Symbol) Type {
 		switch u := td.Underlying.(type) {
 		case *ast.TypeAlias:
 			if dependentAlias(sym.Scope, &u.Type) {
-				target = Invalid
+				target = b.aliasMember(&u.Type)
 				break
 			}
 			target = b.resolveType(&u.Type)
@@ -627,6 +627,40 @@ func (b *binder) typedefType(sym *Symbol) Type {
 		return target
 	}
 	return alias
+}
+
+// aliasMember resolves a typedef target T::item once the type parameter
+// names a class (LRM 8.23). An inherited typedef takes its parameters from
+// the specialization named by the extends clause (LRM 8.13, 8.25).
+func (b *binder) aliasMember(t *ast.Type) Type {
+	param := b.scope.Lookup(t.PackageQualifier).Symbol
+	cl, ok := Resolve(b.typeParamType(param)).(*Class)
+	if !ok {
+		return Invalid
+	}
+	member := b.classMember(cl, t.Name)
+	if member == nil || member.Kind != SymTypedef && member.Kind != SymTypeParam {
+		return Invalid
+	}
+	if !b.aliasAccess(t, cl, member) {
+		return Invalid
+	}
+	base := b.aliasBase(t, cl, member)
+	if IsInvalid(base) || len(t.PackedDims) == 0 {
+		return base
+	}
+	return b.applyPackedDims(base, t)
+}
+
+// aliasBase checks the element before adding packed dimensions. Only the
+// specialization reveals whether the element is integral (LRM 7.4.1).
+func (b *binder) aliasBase(t *ast.Type, cl *Class, member *Symbol) Type {
+	base := b.typeIn(cl, member, t.Position, func() Type { return b.memberType(member) })
+	if len(t.PackedDims) != 0 && !unknownType(base) && !isTypeParam(Resolve(base)) && !IsIntegral(base) {
+		b.errorf(diag.CodeInvalidType, "7.4.1", t.Pos(), "a packed array cannot be made of %s", base)
+		return Invalid
+	}
+	return base
 }
 
 // unitOf is the compilation-unit scope around s, or nil.

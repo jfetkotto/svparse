@@ -13,6 +13,8 @@ func memberAccess(sym *Symbol) string {
 		return ""
 	}
 	switch d := sym.Decl.(type) {
+	case *ast.Typedef:
+		return d.Access
 	case *ast.Variable:
 		return d.Access
 	case *ast.Function:
@@ -60,4 +62,54 @@ func (m *Model) derivesFrom(cs, base *Scope) bool {
 		s = m.superScope(s)
 	}
 	return false
+}
+
+// aliasAccess checks the actual declaring specialization. Protected access
+// follows the bases of the enclosing class, including a base supplied as a
+// type parameter (LRM 8.18, 8.25).
+func (b *binder) aliasAccess(t *ast.Type, cl *Class, member *Symbol) bool {
+	access := memberAccess(member)
+	if access == "" {
+		return true
+	}
+	owner := b.aliasAncestor(cl, member.Scope)
+	for s := b.scope; s != nil; s = s.Parent {
+		if s.Kind != ScopeClass || access == "local" && s != member.Scope {
+			continue
+		}
+		if owner != nil && sameClass(owner, b.aliasAncestor(b.currentClass(s), member.Scope)) {
+			return true
+		}
+	}
+	b.errorf(diag.CodeClassRule, "8.18", t.Pos(), "%s member %q of class %s is not visible here", access, member.Name, member.Scope.Name)
+	return false
+}
+
+// aliasAncestor follows the concrete extends clauses to the specialization
+// of owner that supplies an inherited typedef (LRM 8.13, 8.25).
+func (b *binder) aliasAncestor(cl *Class, owner *Scope) *Class {
+	for depth := 0; cl != nil && depth <= maxDepth; depth++ {
+		cs := b.scopeOfClass(cl)
+		if cs == owner {
+			return cl
+		}
+		sym := classSymbol(cs)
+		decl, ok := cs.nodeClass()
+		if sym == nil || !ok || len(decl.ExtendsTypes) == 0 {
+			return nil
+		}
+		ext := &decl.ExtendsTypes[0]
+		r := b.inSpecialization(cl, sym, false, ext.Position, func() specResult {
+			if cl.OpenBase {
+				if p, ok := cs.Own(ext.Name); ok && p.Kind == SymTypeParam {
+					return specResult{typ: Resolve(b.typeParamType(p))}
+				}
+			} else if b.m.superScope(cs) != nil {
+				return specResult{typ: b.baseOf(cs)}
+			}
+			return specResult{typ: Invalid}
+		})
+		cl, _ = r.typ.(*Class)
+	}
+	return nil
 }

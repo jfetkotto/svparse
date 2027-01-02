@@ -17,6 +17,15 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/bits-of-inherited-class-typedef`: resolve a typedef selected
+      through a type parameter in the class specialization that declares it.
+      Respect visibility and let `$bits` use its fixed size at elaboration
+      (LRM 8.13, 8.18, 8.23, 8.25, 20.6.2).
+
+- [ ] `bugfix/access-to-direct-class-typedef`: a module can still declare
+      `B::vec v;` for `class B; protected typedef int vec; endclass` without
+      an error. Check direct access to hidden typedefs (LRM 8.18).
+
 - [x] `bugfix/unbased-unsized-parameter-width`: fill the implied 32-bit
       parameter range for a direct unbased unsized literal in a default
       or override (LRM 6.20.2, 6.20.4, 5.7.1).
@@ -1643,13 +1652,10 @@ note under it. The history of how v2.0.1 was built is in git.
       byte (LRM 8.25.1), and a default that leads to ever new specializations
       (`class C #(int i = 0, type T = C#(i+1)::T);`) is reported where a use
       needs it.
-- [ ] `bugfix/typedef-through-type-parameter-scope`: `class S #(type T = Z);
-      typedef T::A A; endclass` reports `A` as an unknown type, though LRM
-      8.23 lets a typedef use a type parameter as the prefix; slang accepts
-      it. A value read so, `localparam int V = T::V;`, has none, which slang
-      accepts too, though 8.23 names only typedefs, the type operator and type
-      parameter assignments: read the clause before accepting it. Already so
-      on devel.
+- [ ] `bugfix/typedef-through-type-parameter-scope`: the typedef case is
+      covered by `bugfix/bits-of-inherited-class-typedef`. A value read as
+      `localparam int V = T::V;` still needs a separate check against LRM
+      8.23, which restricts selecting a type through a type parameter.
 - [ ] `bugfix/member-inherited-through-type-parameter-base`: `class D3 #(type
       P = int); typedef P TT; endclass class D4 #(type B = D3#(int)) extends B;
       endclass` reports `D4#(D3#(shortint))::TT` as not declared; slang makes it
