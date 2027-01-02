@@ -308,3 +308,17 @@ func TestClassDefaultProperty(t *testing.T) {
 		}
 	}
 }
+
+// A struct pattern key names a field. Only the value reads a property
+// of the same name (LRM 10.9.2, 11.2.1).
+func TestClassDefaultPatternValue(t *testing.T) {
+	const src = `typedef struct packed {int z;} rec;
+class A #(int N=3);
+  static int z=5;
+  class C #(rec M='{z:z}); typedef bit [M.z:1] V; endclass
+endclass
+module top; A#(9)::C#(.M())::V x; endmodule`
+	if ds := checkNames(t, src); len(ds) != 1 || ds[0].Code != diag.CodeNotConstant || ds[0].Range.Character != 22 {
+		t.Fatalf("expected a nonconstant value at the second z, got %v", ds)
+	}
+}

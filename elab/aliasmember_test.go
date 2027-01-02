@@ -129,3 +129,36 @@ endmodule`
 		t.Fatalf("%s%v", got, ds)
 	}
 }
+
+// A localparam cannot turn a static property into a constant, but it can
+// hold a fixed width or the result of a constant function (LRM 6.20.4,
+// 11.2.1, 20.6.2).
+func TestNestedClassDefaultThroughLocalparam(t *testing.T) {
+	const prefix = `class A #(int N=3);
+  static int z=5;
+  static function int f(); return 5; endfunction
+  localparam K=`
+	const suffix = `;
+  localparam J=K;
+  class C #(int M=J); typedef bit [M:1] V; endclass
+endclass
+module top;
+  A#(9)::C#()::V x;
+  localparam int SIZE=$bits(x);
+  if (SIZE==5) begin:five wire a; end
+  if (SIZE==32) begin:width wire b; end
+  if (SIZE==9) begin:nine wire c; end
+endmodule`
+	for _, tc := range []struct{ expr, block string }{
+		{"z", ""}, {"K", ""}, {"f()", "five"}, {"$bits(z)", "width"}, {"N", "nine"},
+	} {
+		d, ds := elaborate(t, prefix+tc.expr+suffix, Options{Tops: []string{"top"}, CheckAssignments: true})
+		want := "top : top\n"
+		if tc.block != "" {
+			want += "  " + tc.block + "\n"
+		}
+		if tree(d) != want || (len(ds) == 0) != (tc.block != "") {
+			t.Errorf("%s: got %s%v", tc.expr, tree(d), ds)
+		}
+	}
+}

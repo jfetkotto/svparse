@@ -510,6 +510,9 @@ func (m *Model) badClassDefault(s *Scope, p *ast.Parameter) (diag.Diagnostic, bo
 			}
 			var sym *Symbol
 			switch x := n.(type) {
+			case *ast.PatternItem:
+				visit(x.Value, query)
+				return false
 			case *ast.TypeRef:
 				visit(x.X, true)
 				return false

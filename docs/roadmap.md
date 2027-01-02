@@ -21,7 +21,9 @@ note under it. The history of how v2.0.1 was built is in git.
       argument list in `A#(9)::C#()::V` so the default type of C uses the
       enclosing specialization of A when sizing a variable with `$bits`
       (LRM 8.23, 8.25.1, 20.6.2). Reject selected value defaults that
-      read a class property (LRM 6.20.1, 11.2.1).
+      read a class property, including through a localparam. Only the
+      value of a struct pattern item reads a variable, even when a key
+      has the same name (LRM 6.20.1, 6.20.4, 10.9.2, 11.2.1).
 
 - [ ] `bugfix/nonstatic-property-in-unused-nested-default`: in a nested
       `class C #(int M=A#(3)::z)`, slang rejects access to the enclosing
@@ -1909,9 +1911,9 @@ note under it. The history of how v2.0.1 was built is in git.
       declares its own typedef, and one matches only itself (LRM 6.22.1 c, d,
       8.25); slang reports it. Already so on devel.
 - [ ] `bugfix/static-property-in-a-constant`: `localparam int a = C::s;` with
-      `static int s = 3;` is accepted and gives 3, as is `C#(2)::s`. A static
-      property is a variable, not a constant (LRM 11.2.1, 6.20.2); slang
-      reports it. Already so on devel.
+      `static int s = 3;` is now rejected by the evaluator. With a generic
+      class, `C#(2)::s` still gives no diagnostic for the invalid read
+      (LRM 11.2.1, 6.20.2). Slang reports both.
 - [ ] `bugfix/class-parameter-value-not-constant-through-another`: a value for
       a class parameter that is no constant only through a localparam it names,
       `D#(D#(1)::IV) x;` with `localparam int IV = $time;`, is accepted where
