@@ -298,7 +298,8 @@
       (type-alias <U>))))
 (module mchain
   (variable c <ca#(2)::cb#(<byte>)::inner_t>)
-  (variable d <ca#(2)::cb::inner_t>))
+  (variable d <ca#(2)::cb::inner_t>)
+  (variable e <ca#(2)::cb#()::inner_t>))
 //= an empty list of overrides after a class scope
 (class ce
   (parameter p <int> = 1)
@@ -308,10 +309,10 @@
     (typedef u
       (type-alias <int>))))
 (module mempty
-  (variable a <ce::t>)
+  (variable a <ce#()::t>)
   (variable b <ce::t>)
-  (variable c <ce::cf::u>)
-  (variable d <ce::t> = (:: (param-name ce) p)))
+  (variable c <ce#()::cf::u>)
+  (variable d <ce#()::t> = (:: (param-name ce) p)))
 //= names on successive lines
 (module m
   (typedef my_t

@@ -17,6 +17,11 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/bits-of-nested-class-default`: keep the explicit empty
+      argument list in `A#(9)::C#()::V` so the default type of C uses the
+      enclosing specialization of A when sizing a variable with `$bits`
+      (LRM 8.23, 8.25.1, 20.6.2).
+
 - [x] `bugfix/bits-of-inherited-class-typedef`: resolve a typedef selected
       through a type parameter in the class specialization that declares it.
       Respect visibility and let `$bits` use its fixed size at elaboration

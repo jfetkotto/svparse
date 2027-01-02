@@ -298,8 +298,10 @@ func (p *parser) absorbClassScope(t *ast.Type, overrides []ast.ParamOverride) bo
 		t.Name = p.advance().Text
 	}
 	t.PackageQualifier = strings.Join(segs, "::")
-	for i, o := range scope {
-		if len(o) > 0 && i != t.QualifierSegment {
+	// Each class can select its default specialization independently
+	// (LRM A.2.2.1, 8.25.1). Keep an empty #() distinct from a bare name.
+	for _, o := range scope {
+		if o != nil {
 			t.ScopeOverrides = scope
 		}
 	}

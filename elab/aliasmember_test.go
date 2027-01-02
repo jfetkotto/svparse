@@ -66,6 +66,14 @@ module top; C#()::V x; endmodule`, diag.CodeInvalidType},
 class D #(type T=C); typedef T::vec vec; endclass
 class C extends D#(C); endclass
 module top; D#(C)::vec v; localparam int W=$bits(v); endmodule`, diag.CodeInvalidType},
+		{"nestedMissing", `class A #(int N=3);
+  class C #(type P=A#(N)); typedef P::missing V; endclass
+endclass
+module top; A#(9)::C#()::V x; endmodule`, diag.CodeInvalidType},
+		{"nestedCycle", `class A #(int N=3);
+  class C #(type P=A#(N)); typedef C#()::V V; endclass
+endclass
+module top; A#(9)::C#()::V x; endmodule`, diag.CodeInvalidType},
 		{"dynamic", `class C; typedef int vec[]; endclass
 class D #(type T=C); typedef T::vec V; endclass
 module top; D#(C)::V v; localparam int W=$bits(v); endmodule`, diag.CodeNotConstant},
@@ -76,5 +84,26 @@ module top; D#(C)::V v; localparam int W=$bits(v); endmodule`, diag.CodeNotConst
 				t.Fatalf("want %v, got %v", test.code, ds)
 			}
 		})
+	}
+}
+
+// Each outer specialization supplies its own defaults to the nested
+// class. An explicit argument replaces only that default (LRM 8.25.1).
+func TestBitsOfNestedClassDefault(t *testing.T) {
+	const src = `class A #(type T=byte);
+  class C #(type P=T); typedef P V; endclass
+endclass
+module top;
+  A#(int)::C#()::V a;
+  A#(logic [20:0])::C#()::V b;
+  A#(int)::C#(shortint)::V c;
+  A#()::C#()::V d;
+  A#(int)::C#()::V again;
+  if ($bits(a)==32 && $bits(b)==21 && $bits(c)==16 &&
+      $bits(d)==8 && $bits(again)==32) begin:correct wire q; end
+endmodule`
+	d := mustElab(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if got := tree(d); got != "top : top\n  correct\n" {
+		t.Fatal(got)
 	}
 }
