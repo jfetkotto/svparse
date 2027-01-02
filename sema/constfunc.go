@@ -224,6 +224,11 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 			return b.notConst("8.24", n.src, "return type of %q does not match its extern declaration", n.Name)
 		}
 		if at, variable := it.nonlocalReference(scope); at != nil {
+			if variable == nil {
+				b.errorf(diag.CodeConstantLimit, "", at.Pos(), "checking references in %q exceeds the specialization work limit", n.Name)
+				env.limit = true
+				return Const{}, false
+			}
 			return b.nonlocalVariable(at, variable)
 		}
 	}

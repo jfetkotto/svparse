@@ -136,37 +136,90 @@ func (m *Model) staticBody(sym *Symbol, proto *ast.Function) (*ast.Function, *Sc
 // branches (LRM 13.4.3), without running either (LRM 13.5.3, 12.4). Resolve
 // names in their own blocks so a local can hide an outer variable.
 func (it *interp) nonlocalReference(scope *Scope) (ast.Expr, *Symbol) {
-	w := constantReferences{it: it, seen: map[*Symbol]bool{it.sym: true}}
-	w.function(it.sym, it.fn, scope)
+	w := constantReferences{b: it.b, seen: make(map[specKey][]*Env)}
+	w.enqueue(it.sym, it.env)
 	// Follow even calls in skipped branches. A work list bounds the stack
 	// independently of how many functions call each other.
 	for len(w.todo) > 0 && w.bad == nil {
-		sym := w.todo[0]
+		call := w.todo[0]
 		w.todo = w.todo[1:]
+		sym := call.sym
 		fn, ok := sym.Decl.(*ast.Function)
 		if !ok {
 			continue
 		}
 		body := sym.Child
-		if fn.Prototype {
+		if sym == it.sym {
+			fn, body = it.fn, scope
+		} else if fn.Prototype {
 			fn, body = it.b.m.staticBody(sym, fn)
 		}
 		if fn != nil && body != nil {
+			done := w.use(call.env)
 			w.function(sym, fn, body)
+			done()
 		}
 	}
 	return w.bad, w.variable
 }
 
+type referenceCall struct {
+	sym *Symbol
+	env *Env
+}
+
 type constantReferences struct {
-	it       *interp
-	seen     map[*Symbol]bool
-	todo     []*Symbol
+	b        *binder
+	seen     map[specKey][]*Env
+	todo     []referenceCall
+	work     int
 	local    *Scope
 	fn       *Symbol
 	targets  map[*ast.AssignPattern]Type
 	bad      ast.Expr
 	variable *Symbol
+}
+
+// enqueue compares parameter values as well as the symbol. Different
+// specializations may call different helpers or give an argument pattern
+// different types (LRM 8.25). Bound even a chain that never repeats.
+func (w *constantReferences) enqueue(sym *Symbol, env *Env) bool {
+	step := specStep{params: env.Params, types: env.Types}
+	k := specKey{sym: sym, hash: step.sum()}
+	for _, prev := range w.seen[k] {
+		if prev == env || sameValues(prev.Params, env.Params) && sameTypes(prev.Types, env.Types) {
+			return true
+		}
+	}
+	// The initial call already has its environment. Charge only the
+	// helpers the walk adds, including the strings their parameters hold.
+	if len(w.seen) != 0 {
+		w.work++
+		for _, v := range env.Params {
+			w.work += len(v.Str) / specWorkBytes
+		}
+	}
+	if w.work > maxProbeWork {
+		return false
+	}
+	w.seen[k] = append(w.seen[k], env)
+	w.todo = append(w.todo, referenceCall{sym, env})
+	return true
+}
+
+// use keeps the evaluation limits of the caller in force while resolving
+// types and further specializations in a helper's environment.
+func (w *constantReferences) use(env *Env) func() {
+	caller := w.b.env
+	if env == caller {
+		return func() {}
+	}
+	env.takeCount(caller)
+	done := w.b.useEnv(env)
+	return func() {
+		done()
+		caller.takeCount(env)
+	}
 }
 
 // function checks defaults at the declaration and locals in the definition
@@ -203,7 +256,7 @@ func (w *constantReferences) target(e ast.Expr, t Type) {
 // A bare key names a field in a structure, but may be a variable used as
 // an index in an array (LRM 10.9.1, 10.9.2).
 func (w *constantReferences) pattern(s *Scope, p *ast.AssignPattern) {
-	b := w.it.b
+	b := w.b
 	t := w.targets[p]
 	if p.Type != nil {
 		b.withScope(s, func() { t = Resolve(b.typeFromName(p.Type)) })
@@ -241,30 +294,46 @@ func (w *constantReferences) pattern(s *Scope, p *ast.AssignPattern) {
 	}
 }
 
-// called resolves a type parameter qualifier in the specialization of the
-// constant call. Its default may name a different function (LRM 6.20.3, 8.25).
-func (w *constantReferences) called(s *Scope, call *ast.Call) *Symbol {
-	if f, ok := call.Func.(*ast.ScopedName); ok {
+// called resolves both the name and the environment of a helper. The
+// latter supplies types for its formals and any calls in its body (LRM
+// 6.20.3, 8.25). An unqualified call stays in the current specialization.
+func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Env) {
+	b := w.b
+	fn := calledByName(s, call)
+	f, scoped := call.Func.(*ast.ScopedName)
+	if !scoped {
+		return fn, b.env
+	}
+	var cl *Class
+	b.withScope(s, func() {
 		if id, ok := f.Scope.(*ast.Ident); ok {
 			if t := s.Lookup(id.Name).Symbol; t != nil && t.Kind == SymTypeParam {
-				b := w.it.b
-				if cl, ok := Resolve(b.typeParamType(t)).(*Class); ok {
-					if member := b.classMember(cl, f.Name); member != nil && member.Kind == SymFunction {
-						return member
-					}
+				cl, _ = Resolve(b.typeParamType(t)).(*Class)
+				fn = nil
+				if cl != nil {
+					fn = b.classMember(cl, f.Name)
 				}
-				return nil
+				return
 			}
 		}
+		if path, ok := scopedPath(f); ok && fn != nil && isMethod(fn) {
+			cl = b.exprScope(f, path)
+		}
+	})
+	if fn == nil || fn.Kind != SymFunction {
+		return nil, nil
 	}
-	return calledByName(s, call)
+	if cl != nil {
+		return fn, b.memberEnv(cl, fn, 0)
+	}
+	return fn, b.env
 }
 
 func (w *constantReferences) walk(s *Scope, root ast.Node) {
 	if root == nil || w.bad != nil {
 		return
 	}
-	b := w.it.b
+	b := w.b
 	declared := func(scope *Scope, e ast.Expr, a *ast.Type, dims []ast.Dim) {
 		if _, ok := unparen(e).(*ast.AssignPattern); ok {
 			b.withScope(scope, func() { w.target(e, b.varType(a, dims)) })
@@ -300,11 +369,12 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			w.pattern(s, x)
 			return false
 		case *ast.Call:
-			if fn := w.called(s, x); fn != nil {
-				if !w.seen[fn] {
-					w.seen[fn] = true
-					w.todo = append(w.todo, fn)
+			if fn, env := w.called(s, x); fn != nil && env != nil {
+				if !w.enqueue(fn, env) {
+					w.bad = x
+					return false
 				}
+				done := w.use(env)
 				formals := formalArgs(fn)
 				for i, arg := range x.Args {
 					if named, ok := arg.(*ast.NamedArg); ok {
@@ -315,6 +385,7 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 						declared(fn.Scope, arg, &a.Type, a.UnpackedDims)
 					}
 				}
+				done()
 			}
 		case *ast.Ident:
 			sym = s.valueAt(x.Name, x.Pos(), x)

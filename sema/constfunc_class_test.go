@@ -414,3 +414,73 @@ endmodule`)
 		}
 	}
 }
+
+// A skipped call uses its own specialization for formal argument types
+// and calls in its body, even after visiting the same declaration in
+// another specialization (LRM 8.25, 10.9, 13.4.3).
+func TestExternSkippedSpecializedHelpers(t *testing.T) {
+	for _, tc := range []struct {
+		name, expr string
+		valid      bool
+	}{
+		{"structure", "D#(S)::h('{z:1,default:2})", true},
+		{"array", "D#(V)::h('{z:1,default:2})", false},
+		{"both targets", "D#(S)::h('{z:1,default:2}) + D#(V)::h('{z:1,default:2})", false},
+		{"local", "D#(S,J)::g()", true},
+		{"nonlocal", "D#(S,H)::g()", false},
+		{"local first", "D#(S,J)::g() + D#(S,H)::g()", false},
+		{"nonlocal first", "D#(S,H)::g() + D#(S,J)::g()", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, c := model(t, `module top;
+  int z=0;
+  typedef struct {int z; int y;} S;
+  typedef int V[2];
+  class H; static function int h(); return z; endfunction endclass
+  class J; static function int h(); return 3; endfunction endclass
+  class D #(type T=S, type U=J);
+    static function int h(T a); return 1; endfunction
+    static function int g(); return U::h(); endfunction
+  endclass
+  class C; extern static function int f(int x=3); endclass
+  function int C::f(int x);
+    if (!x) return `+tc.expr+`;
+    return x;
+  endfunction
+endmodule`)
+			got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "C::f()"), nil)
+			if tc.valid {
+				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 3", got, ds)
+				}
+			} else if len(ds) == 0 || ds[0].Clause != "13.4.3" {
+				t.Fatalf("expected a nonlocal reference, got %v %v", got, ds)
+			}
+		})
+	}
+}
+
+// A repeated specialization needs only one visit. A chain of different
+// specializations still has to stop, even if no call executes (LRM 8.25).
+func TestExternSkippedSpecializationCycle(t *testing.T) {
+	for _, next := range []string{"1-I", "I+1"} {
+		m, c := model(t, `module top;
+  class D #(int I=0);
+    static function int h(); return D#(`+next+`)::h(); endfunction
+  endclass
+  class C; extern static function int f(int x=3); endclass
+  function int C::f(int x);
+    if (!x) return D#(1)::h();
+    return x;
+  endfunction
+endmodule`)
+		got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "C::f()"), nil)
+		if next == "1-I" {
+			if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+				t.Fatalf("got %v %v, want 3", got, ds)
+			}
+		} else if len(ds) == 0 || ds[0].Code != diag.CodeConstantLimit {
+			t.Fatalf("expected a work limit, got %v %v", got, ds)
+		}
+	}
+}
