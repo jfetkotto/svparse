@@ -137,6 +137,9 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 		src, by := given[canonName(p.Name)], here
 		byDefault := src == nil
 		if byDefault {
+			if _, bad := b.m.badClassDefault(sym.Child, p); bad {
+				return nil, false, nil
+			}
 			src, by = p.DefaultExpr, inside
 			if src != nil && chain.probe == nil && len(b.m.defaultDependsOn(sym.Child, p).params) > 0 {
 				// It has the values given to the parameters before it, and

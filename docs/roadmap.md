@@ -20,7 +20,14 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/bits-of-nested-class-default`: keep the explicit empty
       argument list in `A#(9)::C#()::V` so the default type of C uses the
       enclosing specialization of A when sizing a variable with `$bits`
-      (LRM 8.23, 8.25.1, 20.6.2).
+      (LRM 8.23, 8.25.1, 20.6.2). Reject selected value defaults that
+      read a class property (LRM 6.20.1, 11.2.1).
+
+- [ ] `bugfix/nonstatic-property-in-unused-nested-default`: in a nested
+      `class C #(int M=A#(3)::z)`, slang rejects access to the enclosing
+      class's nonstatic property `z` even for `A#(9)::C#(5)::V`.
+      svparse accepts that unused default, as on devel. Check which access
+      rules apply before specialization (LRM 8.23, 8.25).
 
 - [x] `bugfix/bits-of-inherited-class-typedef`: resolve a typedef selected
       through a type parameter in the class specialization that declares it.

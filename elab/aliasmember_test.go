@@ -107,3 +107,25 @@ endmodule`
 		t.Fatal(got)
 	}
 }
+
+// Reading a static variable cannot give a specialization a constant width
+// (LRM 11.2.1). An override or a query of its type can.
+func TestNestedClassDefaultWidth(t *testing.T) {
+	const src = `class A #(int N=3);
+  static int z=5;
+  class C #(int M=z); typedef bit [M:1] V; endclass
+  class D #(int M=$bits(z)); typedef bit [M:1] V; endclass
+endclass
+module top;
+  A#(9)::C#()::V x;
+  A#(9)::C#(5)::V y;
+  A#(9)::D#()::V q;
+  localparam int SIZE=$bits(x);
+  if (SIZE==5) begin:wrong wire a; end
+  if ($bits(y)==5 && $bits(q)==32) begin:correct wire b; end
+endmodule`
+	d, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if got := tree(d); got != "top : top\n  correct\n" || len(ds) == 0 {
+		t.Fatalf("%s%v", got, ds)
+	}
+}
