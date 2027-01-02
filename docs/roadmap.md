@@ -1940,6 +1940,11 @@ note under it. The history of how v2.0.1 was built is in git.
       out-of-block static constant functions now resolve `T::h()` through
       the actual class type, including inherited methods, and use its
       specialization for defaults and evaluation (LRM 8.23, 13.4.3).
+- [ ] `bugfix/class-type-parameter-call-without-parentheses`: with
+      `class C #(type T=J)` and a static function `J::h()` returning 3,
+      `return T::h;` in an inline or extern static function leaves
+      `C#(J)::f()` without a value. Slang gives 3. The parentheses are
+      optional here (LRM 13.5.5, A.8.2 footnote 42). Already so on devel.
 - [ ] `bugfix/out-of-block-matching-vectors`: the declaration check
       rejects `bit signed [31:0]` for an extern method returning or taking
       `int` even though the two types match (LRM 6.22.1 e, 8.24).

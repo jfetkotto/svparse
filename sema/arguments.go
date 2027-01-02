@@ -14,22 +14,24 @@ import (
 // a positional argument after a named one, or a formal with no default left
 // without a value. An omitted slot, "f(a, , c)", and an empty named
 // connection, ".b()", leave the formal to its default (LRM 13.5.3). by is how
-// the call reaches sym.
-func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) {
+// the call reaches sym. With nil by, check just the argument list of
+// a skipped call, including an empty extern prototype (LRM 13.4.3).
+// The result reports whether the arguments match by name and position.
+func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) bool {
 	var formals []ast.Arg
 	switch fn := sym.Decl.(type) {
 	case *ast.Function:
 		formals = fn.Args
-		if fn.Prototype && len(formals) == 0 {
-			return
+		if by != nil && fn.Prototype && len(formals) == 0 {
+			return true
 		}
 	case *ast.Task:
 		formals = fn.Args
-		if fn.Prototype && len(formals) == 0 {
-			return
+		if by != nil && fn.Prototype && len(formals) == 0 {
+			return true
 		}
 	default:
-		return
+		return true
 	}
 	reported := false
 	given := make([]bool, len(formals))
@@ -81,9 +83,10 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) {
 	if len(missing) > 0 && !reported {
 		b.errorf(diag.CodeArgumentCount, "13.5.3", e.Pos(), "call of %q leaves argument %s without a value", sym.Name, strings.Join(missing, ", "))
 	}
-	if !reported {
+	if !reported && by != nil {
 		b.checkActuals(e, sym, by)
 	}
+	return !reported && len(missing) == 0
 }
 
 // checkActuals checks the actual arguments against the directions of the

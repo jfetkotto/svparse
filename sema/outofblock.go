@@ -1,6 +1,9 @@
 package sema
 
-import "github.com/jfetkotto/svparse/v2/ast"
+import (
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+)
 
 // A method or constraint defined outside its class is a part of it (LRM 8.24,
 // 18.5.1): what it names has the values each specialization of the class gives,
@@ -132,10 +135,10 @@ func (m *Model) staticBody(sym *Symbol, proto *ast.Function) (*ast.Function, *Sc
 	return fn, scope
 }
 
-// nonlocalReference checks references even in unevaluated defaults and
+// checkReferences checks references even in unevaluated defaults and
 // branches (LRM 13.4.3), without running either (LRM 13.5.3, 12.4). Resolve
 // names in their own blocks so a local can hide an outer variable.
-func (it *interp) nonlocalReference(scope *Scope) (ast.Expr, *Symbol) {
+func (it *interp) checkReferences(scope *Scope) bool {
 	w := constantReferences{b: it.b, seen: make(map[specKey][]*Env)}
 	w.enqueue(it.sym, it.env)
 	// Follow even calls in skipped branches. A work list bounds the stack
@@ -160,7 +163,16 @@ func (it *interp) nonlocalReference(scope *Scope) (ast.Expr, *Symbol) {
 			done()
 		}
 	}
-	return w.bad, w.variable
+	if w.bad == nil {
+		return true
+	}
+	if w.variable != nil {
+		it.b.nonlocalVariable(w.bad, w.variable)
+	} else if w.limit {
+		it.b.errorf(diag.CodeConstantLimit, "", w.bad.Pos(), "checking references in %q exceeds the specialization work limit", it.sym.Name)
+		it.env.limit = true
+	}
+	return false
 }
 
 type referenceCall struct {
@@ -178,6 +190,7 @@ type constantReferences struct {
 	targets  map[*ast.AssignPattern]Type
 	bad      ast.Expr
 	variable *Symbol
+	limit    bool
 }
 
 // enqueue compares parameter values as well as the symbol. Different
@@ -294,6 +307,28 @@ func (w *constantReferences) pattern(s *Scope, p *ast.AssignPattern) {
 	}
 }
 
+// checkTypeArguments binds the inputs to their specialized formal types
+// for assignment compatibility (LRM 6.22.3, 13.5.1). Keep nested calls
+// optional and never evaluate the arguments here (see bindOptional).
+func (w *constantReferences) checkTypeArguments(call *ast.Call, fn *Symbol, cl *Class) bool {
+	b := w.b
+	if !b.checkArguments(call, fn, nil) {
+		return false
+	}
+	if len(call.Args) == 0 {
+		return true
+	}
+	outer := b.set
+	b.set = diag.Set{}
+	b.optional++
+	b.bindActuals(call.Args, fn, cl)
+	b.optional--
+	ok := !b.set.HasErrors()
+	outer.AddAll(b.diags())
+	b.set = outer
+	return ok
+}
+
 // called resolves both the name and the environment of a helper. The
 // latter supplies types for its formals and any calls in its body (LRM
 // 6.20.3, 8.25). An inherited method uses the base specialization chosen
@@ -313,7 +348,11 @@ func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Env) {
 			return
 		}
 		if param := methodTypeParameter(s, f); param != nil {
-			fn, cl = b.typeParameterMethod(param, f.Name)
+			fn, cl = b.typeParameterMethod(param, f)
+			if fn == nil || !w.checkTypeArguments(call, fn, cl) {
+				w.bad = call
+				fn = nil
+			}
 			return
 		}
 		if path, ok := scopedPath(f); ok && fn != nil && isMethod(fn) {
@@ -371,7 +410,7 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 		case *ast.Call:
 			if fn, env := w.called(s, x); fn != nil && env != nil {
 				if !w.enqueue(fn, env) {
-					w.bad = x
+					w.bad, w.limit = x, true
 					return false
 				}
 				done := w.use(env)

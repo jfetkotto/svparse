@@ -580,3 +580,54 @@ endmodule`)
 		}
 	}
 }
+
+// LRM 13.4.3 constrains invocations even in skipped branches. Check
+// the selected method and its arguments without running recursive calls.
+func TestSkippedTypeParameterCall(t *testing.T) {
+	for _, tc := range []struct {
+		method, args, clause string
+	}{
+		{"", "", "8.23"},
+		{"static int bad;", "", "8.23"},
+		{"static task bad(); endtask", "", "8.23"},
+		{"function int bad(); return 1; endfunction", "", "8.23"},
+		{"local static function int bad(); return 1; endfunction", "", "8.18"},
+		{"protected static function int bad(); return 1; endfunction", "", "8.18"},
+		{"static function int bad(int x); return x; endfunction", "", "13.5.3"},
+		{"static function int bad(int x); return x; endfunction", "1,2", "13.5"},
+		{"static function int bad(int x); return x; endfunction", "null", "6.22.3"},
+		{"static function int bad(int x); return x; endfunction", ".x(null)", "6.22.3"},
+		{"static function int bad(H x); return 1; endfunction", "null", ""},
+		{"static function int bad(int x=4); return x; endfunction", ".y(2)", "13.5.4"},
+		{"static function int bad(int x=4); return x; endfunction", ".x(2),.x(3)", "13.5.4"},
+		{"static function int bad(output int x); return 0; endfunction", "v", "13.4.3"},
+		{"static function int bad(inout int x); return x; endfunction", "v", "13.4.3"},
+		{"static function int bad(ref int x); return x; endfunction", "v", "13.4.3"},
+		{"static function int bad(int x=4); return bad(x+1); endfunction", "", ""},
+		{"static function int bad(int x); return x; endfunction", ".x(v)", ""},
+	} {
+		m, c := model(t, `module top;
+  class J; static function int h(); return 3; endfunction endclass
+  class H extends J; `+tc.method+` endclass
+  class C #(type T=J);
+    static function int f(); int v=2; if (0) return T::bad(`+tc.args+`); return T::h(); endfunction
+    extern static function int g();
+  endclass
+  function int C::g(); int v=2; if (0) return T::bad(`+tc.args+`); return T::h(); endfunction
+  class D #(type T=J);
+    static function int f(); if (0) return C#(T)::f(); return T::h(); endfunction
+  endclass
+endmodule`)
+		top := defScope(t, m, c, "top")
+		for _, expr := range []string{"C#(H)::f()", "C#(H)::g()", "D#(H)::f()"} {
+			got, ds := m.Eval(top, parseExprText(t, expr), nil)
+			if tc.clause == "" {
+				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Errorf("%s %s got %v %v, want 3", expr, tc.method, got, ds)
+				}
+			} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != tc.clause {
+				t.Errorf("%s %s got %v %v, want error citing %s", expr, tc.method, got, ds, tc.clause)
+			}
+		}
+	}
+}

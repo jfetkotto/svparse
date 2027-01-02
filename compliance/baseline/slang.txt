@@ -85,3 +85,4 @@ lrm/ch13/13.4.3-case-type-nonlocal.sv	false-accept	slang permits the nonlocal va
 lrm/ch6/6.20.2-unbased-unsized-defparam.sv	false-reject	slang reports the default width of 1. The defparam supplies the final value (23.10.1), so the unsized literal implies at least 32 bits (6.20.2).
 lrm/ch13/13.4.3-extern-unused-default.sv	false-accept	slang skips an unused default under 13.5.3. LRM 13.4.3 requires every default of a constant function to be a constant expression.
 lrm/ch13/13.4.3-extern-unused-branch.sv	false-accept	slang skips the untaken branch under 12.4. LRM 13.4.3 forbids references to nonlocal variables throughout a constant function.
+lrm/ch13/13.4.3-skipped-type-parameter-output.sv	false-accept	slang skips the untaken invocation. LRM 13.4.3 forbids invocations of nonconstant functions throughout the caller and excludes functions with output arguments.

@@ -109,28 +109,41 @@ func methodTypeParameter(s *Scope, f *ast.ScopedName) *Symbol {
 	return nil
 }
 
-// typeParameterMethod gives the same target to evaluation and the
-// reference check, including inherited helpers (LRM 8.13, 13.4.3).
-func (b *binder) typeParameterMethod(param *Symbol, name string) (*Symbol, *Class) {
-	if cl, ok := Resolve(b.typeParamType(param)).(*Class); ok {
-		return b.classMember(cl, name), cl
+// typeParameterMethod checks the selected specialization without
+// executing the call. A skipped invocation must also name an accessible
+// static constant function (LRM 8.18, 8.23, 13.4.3).
+func (b *binder) typeParameterMethod(param *Symbol, f *ast.ScopedName) (*Symbol, *Class) {
+	t := Resolve(b.typeParamType(param))
+	if unknownType(t) || isTypeParam(t) {
+		return nil, nil
 	}
-	return nil, nil
-}
-
-// bindTypeParameterCall checks the selected helper before allowing it
-// to supply a value, even if argument binding recovers (LRM 8.23, 13.4.3).
-func (b *binder) bindTypeParameterCall(e *ast.Call, f *ast.ScopedName, param *Symbol) BoundExpr {
-	sym, cl := b.typeParameterMethod(param, f.Name)
-	if cl == nil {
-		b.bindArgsSelf(e.Args)
-		return bad(e)
+	cl, _ := t.(*Class)
+	var sym *Symbol
+	if cl != nil {
+		sym = b.classMember(cl, f.Name)
 	}
 	if sym == nil || sym.Kind != SymFunction || !isStaticMethod(sym) {
 		b.errorf(diag.CodeClassRule, "8.23", f.Pos(), "%q does not name a static function", ast.ExprString(f))
-		return bad(e)
+		return nil, nil
 	}
 	if !b.specializedAccess(f, cl, sym) {
+		return nil, nil
+	}
+	for _, arg := range formalArgs(sym) {
+		if arg.Direction == ast.DirOutput || arg.Direction == ast.DirInout || arg.Direction == ast.DirRef {
+			b.notConst("13.4.3", f, "constant function %q has argument %q with direction %s", sym.Name, arg.Name, arg.Direction)
+			return nil, nil
+		}
+	}
+	return sym, cl
+}
+
+// bindTypeParameterCall prevents recovery from supplying a value for
+// an invalid invocation (LRM 13.4.3).
+func (b *binder) bindTypeParameterCall(e *ast.Call, f *ast.ScopedName, param *Symbol) BoundExpr {
+	sym, cl := b.typeParameterMethod(param, f)
+	if sym == nil {
+		b.bindArgsSelf(e.Args)
 		return bad(e)
 	}
 	before := b.set.Len()
