@@ -417,19 +417,23 @@ endmodule`)
 
 // A skipped call uses its own specialization for formal argument types
 // and calls in its body, even after visiting the same declaration in
-// another specialization (LRM 8.25, 10.9, 13.4.3).
+// another specialization or through inheritance (LRM 8.13, 8.25, 10.9, 13.4.3).
 func TestExternSkippedSpecializedHelpers(t *testing.T) {
 	for _, tc := range []struct {
-		name, expr string
-		valid      bool
+		name, extends, expr string
+		valid               bool
 	}{
-		{"structure", "D#(S)::h('{z:1,default:2})", true},
-		{"array", "D#(V)::h('{z:1,default:2})", false},
-		{"both targets", "D#(S)::h('{z:1,default:2}) + D#(V)::h('{z:1,default:2})", false},
-		{"local", "D#(S,J)::g()", true},
-		{"nonlocal", "D#(S,H)::g()", false},
-		{"local first", "D#(S,J)::g() + D#(S,H)::g()", false},
-		{"nonlocal first", "D#(S,H)::g() + D#(S,J)::g()", false},
+		{"structure", "", "D#(S)::h('{z:1,default:2})", true},
+		{"array", "", "D#(V)::h('{z:1,default:2})", false},
+		{"both targets", "", "D#(S)::h('{z:1,default:2}) + D#(V)::h('{z:1,default:2})", false},
+		{"local", "", "D#(S,J)::g()", true},
+		{"nonlocal", "", "D#(S,H)::g()", false},
+		{"local first", "", "D#(S,J)::g() + D#(S,H)::g()", false},
+		{"nonlocal first", "", "D#(S,H)::g() + D#(S,J)::g()", false},
+		{"inherited structure", "extends D#(S,J)", "h('{z:1,default:2})", true},
+		{"inherited array", "extends D#(V,J)", "h('{z:1,default:2})", false},
+		{"inherited local", "extends D#(S,J)", "g()", true},
+		{"inherited nonlocal", "extends D#(S,H)", "g()", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, c := model(t, `module top;
@@ -442,7 +446,7 @@ func TestExternSkippedSpecializedHelpers(t *testing.T) {
     static function int h(T a); return 1; endfunction
     static function int g(); return U::h(); endfunction
   endclass
-  class C; extern static function int f(int x=3); endclass
+  class C `+tc.extends+`; extern static function int f(int x=3); endclass
   function int C::f(int x);
     if (!x) return `+tc.expr+`;
     return x;

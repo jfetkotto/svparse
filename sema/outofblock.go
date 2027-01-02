@@ -296,16 +296,22 @@ func (w *constantReferences) pattern(s *Scope, p *ast.AssignPattern) {
 
 // called resolves both the name and the environment of a helper. The
 // latter supplies types for its formals and any calls in its body (LRM
-// 6.20.3, 8.25). An unqualified call stays in the current specialization.
+// 6.20.3, 8.25). An inherited method uses the base specialization chosen
+// by the enclosing class even when called without a qualifier (LRM 8.13).
 func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Env) {
 	b := w.b
 	fn := calledByName(s, call)
 	f, scoped := call.Func.(*ast.ScopedName)
-	if !scoped {
-		return fn, b.env
-	}
 	var cl *Class
 	b.withScope(s, func() {
+		if !scoped {
+			if fn != nil {
+				if cs := b.m.heir(s, fn); cs != nil {
+					cl = b.currentClass(cs)
+				}
+			}
+			return
+		}
 		if id, ok := f.Scope.(*ast.Ident); ok {
 			if t := s.Lookup(id.Name).Symbol; t != nil && t.Kind == SymTypeParam {
 				cl, _ = Resolve(b.typeParamType(t)).(*Class)
