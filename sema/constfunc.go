@@ -206,10 +206,9 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	env.Vars, env.cur = it.vars, it
 	defer func() { env.Vars, env.cur = saved, savedCur }()
 
-	// A call through T may make a previously unresolved expression
-	// evaluable. Check the entire caller, including reads before that
-	// call and helpers in skipped branches (LRM 13.4.3).
-	checkRefs := scope != sym.Child || isStaticMethod(sym) && b.m.dependsOn(sym, true).typeCall
+	// Check class-qualified helpers even on skipped paths. LRM 13.4.3
+	// restricts the entire body regardless of how the class is named.
+	checkRefs := scope != sym.Child || this == nil && b.m.dependsOn(sym, true).classCall
 	if checkRefs {
 		defer b.forbidStaticReads()()
 	}

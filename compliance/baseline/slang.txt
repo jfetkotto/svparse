@@ -91,3 +91,9 @@ lrm/ch13/13.4.3-skipped-type-parameter-random.sv	false-accept	slang skips the he
 lrm/ch13/13.4.3-skipped-type-parameter-file.sv	false-accept	slang skips the helper body. LRM 13.4.3 requires constant system functions (11.2.1), but opening a file (21.3.1) has a side effect.
 lrm/ch13/13.4.3-skipped-type-parameter-distribution.sv	false-accept	slang skips the helper body. LRM 13.4.3 requires constant system functions (11.2.1), but the distribution function updates its seed (20.14).
 lrm/ch13/13.4.3-skipped-type-parameter-indirect-output.sv	false-accept	slang skips the helper body. LRM 13.4.3 forbids calls to nonconstant functions, including a helper that calls a function with an output argument.
+lrm/ch13/13.4.3-skipped-class-output.sv	false-accept	slang skips the untaken invocation. LRM 13.4.3 forbids invocations of nonconstant functions throughout the caller and excludes functions with output arguments.
+lrm/ch13/13.4.3-skipped-class-fork.sv	false-accept	slang skips the helper body. LRM 13.4.3 forbids fork constructs in constant functions.
+lrm/ch13/13.4.3-skipped-class-random.sv	false-accept	slang skips the helper body. LRM 13.4.3 allows only constant system functions, which excludes random numbers under 11.2.1.
+lrm/ch13/13.4.3-skipped-class-file.sv	false-accept	slang skips the helper body. LRM 13.4.3 requires constant system functions (11.2.1), but opening a file (21.3.1) has a side effect.
+lrm/ch13/13.4.3-skipped-class-distribution.sv	false-accept	slang skips the helper body. LRM 13.4.3 requires constant system functions (11.2.1), but the distribution function updates its seed (20.14).
+lrm/ch13/13.4.3-skipped-class-indirect-output.sv	false-accept	slang skips the helper body. LRM 13.4.3 forbids calls to nonconstant functions, including a helper that calls a function with an output argument.

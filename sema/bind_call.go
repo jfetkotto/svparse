@@ -109,6 +109,18 @@ func methodTypeParameter(s *Scope, f *ast.ScopedName) *Symbol {
 	return nil
 }
 
+// classCallScope distinguishes a class-qualified call from a package
+// call without substituting a type parameter's default (LRM 8.23, 8.25).
+func (m *Model) classCallScope(s *Scope, f *ast.ScopedName) *Symbol {
+	if param := methodTypeParameter(s, f); param != nil {
+		return param
+	}
+	if path, ok := scopedPath(f); ok {
+		return m.classOf(lookupPath(s, path[:len(path)-1], f.Pos()), 0)
+	}
+	return nil
+}
+
 // typeParameterMethod checks the selected specialization without
 // executing the call. A skipped invocation must also name an accessible
 // static constant function (LRM 8.18, 8.23, 13.4.3).
@@ -118,18 +130,24 @@ func (b *binder) typeParameterMethod(param *Symbol, f *ast.ScopedName) (*Symbol,
 		return nil, nil
 	}
 	cl, _ := t.(*Class)
+	return b.constantMethod(cl, f), cl
+}
+
+// constantMethod applies the same restrictions to J::p and T::p when
+// T denotes J (LRM 8.18, 8.23, 13.4.3).
+func (b *binder) constantMethod(cl *Class, f *ast.ScopedName) *Symbol {
 	var sym *Symbol
 	if cl != nil {
 		sym = b.classMember(cl, f.Name)
 	}
 	if sym == nil || sym.Kind != SymFunction || !isStaticMethod(sym) {
 		b.errorf(diag.CodeClassRule, "8.23", f.Pos(), "%q does not name a static function", ast.ExprString(f))
-		return nil, nil
+		return nil
 	}
 	if !b.specializedAccess(f, cl, sym) || !b.constantInputs(f, sym) {
-		return nil, nil
+		return nil
 	}
-	return sym, cl
+	return sym
 }
 
 // constantInputs checks the arguments of helpers reached directly
