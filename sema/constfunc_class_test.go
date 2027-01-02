@@ -658,3 +658,61 @@ endmodule`)
 		t.Errorf("got %v %v, want 3", got, ds)
 	}
 }
+
+// A call of a void function must be a statement. A call used as an
+// initializer or assigned to a variable must also provide a compatible
+// result even in a skipped block (LRM 13.4.1, 6.22.3).
+func TestTypeParameterCallContext(t *testing.T) {
+	for _, tc := range []struct {
+		typ, helper, body, clause string
+	}{
+		{"void", "return;", "return 1+T::p(1);", "13.4.1"},
+		{"void", "return;", "if (T::p(1)) return 2;", "13.4.1"},
+		{"void", "return;", "v=T::p(1);", "13.4.1"},
+		{"void", "return;", "int a=T::p(1); return a;", "13.4.1"},
+		{"string", `return "abc";`, "v=T::p(1);", "6.22.4"},
+		{"string", `return "abc";`, "int a=T::p(1); return a;", "6.22.4"},
+		{"string", `return "abc";`, "string a=T::p(1); return a.len();", ""},
+		{"int", `return $fopen("test.txt");`, "return T::p(1);", "13.4.3"},
+		{"int", "int seed=1; return $dist_uniform(seed,1,4);", "return T::p(1);", "13.4.3"},
+		{"int", `$display("debug"); return $bits(int);`, "return T::p(1);", ""},
+		{"int", "return $countones($unsigned(x));", "return T::p(1);", ""},
+		{"int", "return x;", "return T::p(, .x(1));", "13.5.4"},
+		{"int", "return x;", "return T::p(, .y(1));", ""},
+	} {
+		m, c := model(t, `module top;
+  class H;
+    static function `+tc.typ+` p(int x=3, int y=1); `+tc.helper+` endfunction
+    static function int h(); return 3; endfunction
+  endclass
+  class C #(type T=H);
+    static function int f(int run);
+      int v;
+      if (run) begin `+tc.body+` end
+      return T::h();
+    endfunction
+    extern static function int g(int run);
+  endclass
+  function int C::g(int run);
+    int v;
+    if (run) begin `+tc.body+` end
+    return T::h();
+  endfunction
+endmodule`)
+		top := defScope(t, m, c, "top")
+		exprs := []string{"C#(H)::f(0)", "C#(H)::g(0)"}
+		if strings.Contains(tc.body, "(,") {
+			exprs = append(exprs, "C#(H)::f(1)", "C#(H)::g(1)")
+		}
+		for _, expr := range exprs {
+			got, ds := m.Eval(top, parseExprText(t, expr), nil)
+			if tc.clause == "" {
+				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Errorf("%s %v got %v %v, want 3", expr, tc, got, ds)
+				}
+			} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != tc.clause {
+				t.Errorf("%s %v got %v %v, want error citing %s", expr, tc, got, ds, tc.clause)
+			}
+		}
+	}
+}

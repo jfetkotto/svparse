@@ -34,7 +34,7 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) bool {
 		return true
 	}
 	reported := false
-	// An empty named connection claims its name even though it relies
+	// An empty argument claims its slot even though it relies
 	// on the default value (LRM 13.5.3, 13.5.4).
 	given := make([]struct{ seen, value bool }, len(formals))
 	fail := func(clause string, at ast.Position, format string, args ...any) {
@@ -55,13 +55,6 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) bool {
 			default:
 				given[k].seen, given[k].value = true, a.Value != nil
 			}
-		case *ast.Empty:
-			if named {
-				fail("13.5.4", a.Pos(), "a positional argument of %q follows a named one", sym.Name)
-			} else if i >= len(formals) && !tooMany {
-				tooMany = true
-				fail("13.5", a.Pos(), "%q takes %d arguments, %d given", sym.Name, len(formals), len(e.Args))
-			}
 		default:
 			switch {
 			case named:
@@ -72,7 +65,8 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol, by *calledBy) bool {
 					fail("13.5", a.Pos(), "%q takes %d arguments, %d given", sym.Name, len(formals), len(e.Args))
 				}
 			default:
-				given[i].seen, given[i].value = true, true
+				_, empty := a.(*ast.Empty)
+				given[i].seen, given[i].value = true, !empty
 			}
 		}
 	}

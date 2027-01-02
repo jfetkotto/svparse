@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"strings"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -188,7 +190,7 @@ type constantReferences struct {
 	work     int
 	local    *Scope
 	fn       *Symbol
-	targets  map[*ast.AssignPattern]Type
+	targets  map[ast.Expr]Type
 	typeCall bool
 	bad      ast.Node
 	variable *Symbol
@@ -255,15 +257,27 @@ func (w *constantReferences) function(sym *Symbol, fn *ast.Function, body *Scope
 	}
 }
 
-// target remembers the type supplied by a pattern's context (LRM 10.9).
-// Only a pattern needs it. Ordinary expressions in skipped branches are
-// inspected without binding or evaluating them.
+// needsTarget limits type resolution in skipped code to assignment
+// patterns and calls whose result depends on a type parameter (LRM
+// 10.9, 6.22.3, 8.23).
+func (w *constantReferences) needsTarget(s *Scope, e ast.Expr) bool {
+	switch x := unparen(e).(type) {
+	case *ast.AssignPattern:
+		return true
+	case *ast.Call:
+		f, ok := x.Func.(*ast.ScopedName)
+		return ok && methodTypeParameter(s, f) != nil
+	}
+	return false
+}
+
 func (w *constantReferences) target(e ast.Expr, t Type) {
-	if p, ok := unparen(e).(*ast.AssignPattern); ok {
+	switch x := unparen(e).(type) {
+	case *ast.AssignPattern, *ast.Call:
 		if w.targets == nil {
-			w.targets = make(map[*ast.AssignPattern]Type)
+			w.targets = make(map[ast.Expr]Type)
 		}
-		w.targets[p] = Resolve(t)
+		w.targets[x] = Resolve(t)
 	}
 }
 
@@ -309,23 +323,45 @@ func (w *constantReferences) pattern(s *Scope, p *ast.AssignPattern) {
 	}
 }
 
+// allowedSystemCall uses the constant system function categories
+// (LRM 11.2.1, 20.4.1). A statement may instead be a system task,
+// ignored under 13.4.3. Discarding a function result still calls it.
+func allowedSystemCall(name string, statement bool) bool {
+	if constantFunctions[name] || typeQueries[name] || name == "$timeunit" || name == "$timeprecision" {
+		return true
+	}
+	if !statement || varyingFunctions[name] || strings.HasPrefix(name, "$dist_") {
+		return false
+	}
+	switch name {
+	case "$fopen", "$feof", "$fgetc", "$fgets", "$fread", "$ferror", "$ftell", "$fseek", "$rewind", "$ungetc", "$fscanf", "$sscanf":
+		return false
+	}
+	return true
+}
+
 // checkTypeCall checks the specialized input and returned value types
 // for assignment compatibility (LRM 6.22.3, 13.5.1). Keep nested calls
 // optional and never evaluate the arguments here (see bindOptional).
-func (w *constantReferences) checkTypeCall(call *ast.Call, fn *Symbol, cl *Class, returned bool) bool {
+func (w *constantReferences) checkTypeCall(call *ast.Call, fn *Symbol, cl *Class, statement bool) bool {
 	b := w.b
 	if !b.checkArguments(call, fn, nil) {
 		return false
 	}
-	if len(call.Args) == 0 && !returned {
+	if len(call.Args) == 0 && statement {
 		return true
 	}
 	outer := b.set
 	b.set = diag.Set{}
 	b.optional++
 	b.bindActuals(call.Args, fn, cl)
-	if returned {
-		b.checkAssignTypes(b.returnType(w.fn), call, b.returnTypeIn(cl, fn, call.Pos()))
+	if !statement {
+		result := b.returnTypeIn(cl, fn, call.Pos())
+		if Resolve(result) == Void {
+			b.errorf(diag.CodeInvalidExpression, "13.4.1", call.Pos(), "void function %q cannot be used as an expression", fn.Name)
+		} else if target := w.targets[call]; target != nil {
+			b.checkAssignTypes(target, call, result)
+		}
 	}
 	b.optional--
 	ok := !b.set.HasErrors()
@@ -338,7 +374,7 @@ func (w *constantReferences) checkTypeCall(call *ast.Call, fn *Symbol, cl *Class
 // latter supplies types for its formals and any calls in its body (LRM
 // 6.20.3, 8.25). An inherited method uses the base specialization chosen
 // by the enclosing class even when called without a qualifier (LRM 8.13).
-func (w *constantReferences) called(s *Scope, call *ast.Call, returned bool) (*Symbol, *Env) {
+func (w *constantReferences) called(s *Scope, call *ast.Call, statement bool) (*Symbol, *Env) {
 	b := w.b
 	fn := calledByName(s, call)
 	if w.typeCall && fn != nil && !b.constantInputs(call.Func, fn) {
@@ -358,7 +394,7 @@ func (w *constantReferences) called(s *Scope, call *ast.Call, returned bool) (*S
 		}
 		if param := methodTypeParameter(s, f); param != nil {
 			fn, cl = b.typeParameterMethod(param, f)
-			if fn == nil || !w.checkTypeCall(call, fn, cl, returned) {
+			if fn == nil || !w.checkTypeCall(call, fn, cl, statement) {
 				w.bad = call
 				fn = nil
 			}
@@ -383,11 +419,11 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 	}
 	b := w.b
 	declared := func(scope *Scope, e ast.Expr, a *ast.Type, dims []ast.Dim) {
-		if _, ok := unparen(e).(*ast.AssignPattern); ok {
+		if w.needsTarget(s, e) {
 			b.withScope(scope, func() { w.target(e, b.varType(a, dims)) })
 		}
 	}
-	var returned *ast.Call
+	var statement ast.Expr
 	ast.Inspect(root, func(n ast.Node) bool {
 		if w.bad != nil || n == nil {
 			return false
@@ -408,13 +444,14 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			declared(s, x.InitialExpr, &x.Type, x.UnpackedDims)
 		case *ast.Arg:
 			declared(s, x.DefaultExpr, &x.Type, x.UnpackedDims)
+		case *ast.ExprStmt:
+			statement = unparen(x.X)
 		case *ast.Return:
-			returned, _ = unparen(x.Value).(*ast.Call)
-			if _, ok := unparen(x.Value).(*ast.AssignPattern); ok {
+			if w.needsTarget(s, x.Value) {
 				w.target(x.Value, b.returnType(w.fn))
 			}
 		case *ast.Assign:
-			if _, ok := unparen(x.RHS).(*ast.AssignPattern); ok {
+			if w.needsTarget(s, x.RHS) {
 				b.withScope(s, func() {
 					if lhs := b.bindSelf(x.LHS); lhs != nil {
 						w.target(x.RHS, lhs.Type())
@@ -425,7 +462,14 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			w.pattern(s, x)
 			return false
 		case *ast.Call:
-			if fn, env := w.called(s, x, x == returned); fn != nil && env != nil {
+			if id, ok := x.Func.(*ast.Ident); ok && w.typeCall && strings.HasPrefix(id.Name, "$") {
+				if !allowedSystemCall(id.Name, x == statement) {
+					b.notConst("13.4.3", x, "constant function cannot call %s", id.Name)
+					w.bad = x
+					return false
+				}
+			}
+			if fn, env := w.called(s, x, x == statement); fn != nil && env != nil {
 				if !w.enqueue(fn, env) {
 					w.bad, w.limit = x, true
 					return false

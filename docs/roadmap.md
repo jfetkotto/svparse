@@ -1940,6 +1940,11 @@ note under it. The history of how v2.0.1 was built is in git.
       out-of-block static constant functions now resolve `T::h()` through
       the actual class type, including inherited methods, and use its
       specialization for defaults and evaluation (LRM 8.23, 13.4.3).
+- [ ] `bugfix/skipped-nonconstant-helper-by-class-name`: an inline static
+      constant function with `if (0) return H::p(1); return H::h();` can
+      supply 3 from h even though p calls `$fopen`. Check skipped helpers
+      named through a class directly, as for calls through a type parameter
+      (LRM 13.4.3, 11.2.1). Already so on devel.
 - [ ] `bugfix/class-type-parameter-call-without-parentheses`: with
       `class C #(type T=J)` and a static function `J::h()` returning 3,
       `return T::h;` in an inline or extern static function leaves
