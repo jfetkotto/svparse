@@ -185,6 +185,9 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		}
 		return b.bindScoped(&ast.ScopedName{Scope: e.Scope, Name: e.Name})
 	case *ast.MemberSelect:
+		if b.bareMethodSelect(b.scope, e) {
+			return bad(e)
+		}
 		return b.bindMember(e)
 	case *ast.Index:
 		return b.bindIndex(e)
@@ -490,6 +493,11 @@ func (b *binder) nameOf(e ast.Expr, sym *Symbol) BoundExpr {
 }
 
 func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
+	if b.env != nil && b.env.cur != nil {
+		if sym, _ := b.scopedOperand(b.scope, e); sym != nil && isMethod(sym) {
+			return b.bindCall(bareMethodCall(e))
+		}
+	}
 	path, ok := scopedPath(e)
 	if !ok {
 		return bad(e)
@@ -1470,7 +1478,7 @@ func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member,
 
 func (b *binder) bindIndex(e *ast.Index) BoundExpr {
 	x, idx := b.bindSelf(e.X), b.bindSelf(e.Index)
-	if x == nil || idx == nil {
+	if x == nil || idx == nil || b.bareMethodSelect(b.scope, e) {
 		return bad(e)
 	}
 	var t Type = Invalid
@@ -1539,7 +1547,7 @@ func (b *binder) checkVectored(x ast.Expr, at ast.Position) {
 
 func (b *binder) bindPartSelect(e *ast.RangeSelect) BoundExpr {
 	x, l, r := b.bindSelf(e.X), b.bindSelf(e.Left), b.bindSelf(e.Right)
-	if x == nil || l == nil || r == nil {
+	if x == nil || l == nil || r == nil || b.bareMethodSelect(b.scope, e) {
 		return bad(e)
 	}
 	var t Type = Invalid

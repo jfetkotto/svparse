@@ -127,6 +127,66 @@ func (m *Model) classCallScope(s *Scope, f *ast.ScopedName) *Symbol {
 	return nil
 }
 
+// possibleMethod leaves the choice between a method and a value of T
+// to the specialization (LRM 8.23, 13.5.5).
+func possibleMethod(s *Scope, f *ast.ScopedName) bool {
+	if methodTypeParameter(s, f) != nil {
+		return true
+	}
+	sym := scopedSymbol(s, f)
+	return sym != nil && isMethod(sym)
+}
+
+// scopedOperand distinguishes T::h from a parameter, property or
+// typedef of the actual class, even in skipped code (LRM 8.23, 13.5.5).
+func (b *binder) scopedOperand(s *Scope, f *ast.ScopedName) (*Symbol, Type) {
+	if param := methodTypeParameter(s, f); param != nil {
+		var t Type
+		b.withScope(s, func() { t = Resolve(b.typeParamType(param)) })
+		if cl, ok := t.(*Class); ok {
+			return b.classMember(cl, f.Name), cl
+		}
+		if !unknownType(t) && !isTypeParam(t) {
+			return nil, t
+		}
+	}
+	return scopedSymbol(s, f), nil
+}
+
+// bareMethodSelect keeps a method name from being used as its result.
+// A select needs the implicit variable of an explicit call (LRM 13.4.1).
+func (b *binder) bareMethodSelect(s *Scope, n ast.Node) bool {
+	var base ast.Expr
+	switch x := n.(type) {
+	case *ast.Index:
+		base = x.X
+	case *ast.RangeSelect:
+		base = x.X
+	case *ast.MemberSelect:
+		base = x.X
+	default:
+		return false
+	}
+	f, ok := unparen(base).(*ast.ScopedName)
+	if !ok {
+		return false
+	}
+	sym, _ := b.scopedOperand(s, f)
+	if sym == nil || !isMethod(sym) {
+		return false
+	}
+	b.errorf(diag.CodeInvalidExpression, "13.4.1", f.Pos(), "selecting from the result of %q requires parentheses", sym.Name)
+	return true
+}
+
+// bareMethodCall supplies the optional empty list (LRM 13.5.5) without
+// changing the syntax tree shared by all specializations.
+func bareMethodCall(f *ast.ScopedName) *ast.Call {
+	call := &ast.Call{Func: f}
+	call.SetPos(f.Pos())
+	return call
+}
+
 // typeParameterMethod checks the selected specialization without
 // executing the call. A skipped invocation must also name an accessible
 // static constant function (LRM 8.18, 8.23, 13.4.3).
