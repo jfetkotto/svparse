@@ -204,8 +204,41 @@ endmodule`)
 	if _, ok := b.eval(e); !ok || len(b.env.memo) == 0 {
 		t.Fatalf("call not memoized: %v", b.diags())
 	}
-	defer b.inClassArgument()()
+	defer b.forbidStaticReads()()
 	if _, ok := b.eval(e); ok || len(b.diags()) != 1 || b.diags()[0].Clause != "13.4.3" {
 		t.Fatalf("expected nonlocal static read, got %v", b.diags())
+	}
+}
+
+// Only the matching definition in the class's enclosing scope supplies
+// a body, even for a query before declaration checks (LRM 8.24, 13.4.3).
+func TestExternStaticBody(t *testing.T) {
+	const src = `package p;
+  class A; extern static function int f(int a=2); endclass
+  function int A::f(int a); return 99; endfunction
+endpackage
+class A; extern static function int f(int a=2); endclass
+`
+	const body = "function int A::f(int a); int b=a+1; f=b; endfunction\n"
+	for name, def := range map[string]string{
+		"matching":        body,
+		"missing":         "",
+		"duplicate":       body + body,
+		"wrong count":     "function int A::f(); return 1; endfunction",
+		"wrong direction": "function int A::f(output int a); return 1; endfunction",
+		"wrong type":      "function byte A::f(int a); return 1; endfunction",
+		"wrong default":   "function int A::f(int a=3); return a; endfunction",
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, c := model(t, src+def+"\nmodule top; endmodule")
+			got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "A::f()"), nil)
+			if name == "matching" {
+				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+					t.Fatalf("got %v %v, want 3", got, ds)
+				}
+			} else if len(ds) == 0 || ds[0].Code != diag.CodeNotConstant {
+				t.Fatalf("expected a nonconstant call, got %v %v", got, ds)
+			}
+		})
 	}
 }

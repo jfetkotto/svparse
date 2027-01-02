@@ -1025,7 +1025,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		}
 	}
 	if sym.Scope != nil && sym.Scope.Kind == ScopeClass {
-		defer b.inClassArgument()()
+		defer b.forbidStaticReads()()
 	}
 	info := b.paramBound(sym, decl)
 	if stopped(info.typ) || env.open && openSize(info.typ) {

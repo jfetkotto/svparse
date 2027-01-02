@@ -825,8 +825,8 @@ func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
 	}
 	var c *boundCase
 	var local *Scope
-	if it.sym != nil {
-		local = it.sym.Child
+	if it.fn != nil {
+		local, _ = it.b.m.ScopeOf(it.fn)
 	}
 	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Kind, s.Inside, local) })
 	if local != nil && s.Kind == "case" && !s.Inside && !c.byType {

@@ -249,12 +249,12 @@ func (b *binder) making(cs *Scope) bool {
 	return false
 }
 
-// inClassArgument limits the static-property restriction to the class
-// parameter being evaluated, across calls and changes of environment.
-func (b *binder) inClassArgument() func() {
-	saved := b.classArgument
-	b.classArgument = true
-	return func() { b.classArgument = saved }
+// forbidStaticReads applies the nonlocal variable rule (LRM 13.4.3)
+// across calls and changes of environment.
+func (b *binder) forbidStaticReads() func() {
+	saved := b.noStaticReads
+	b.noStaticReads = true
+	return func() { b.noStaticReads = saved }
 }
 
 // classValueOverride evaluates e, written where b is, as the value given to
@@ -268,7 +268,7 @@ func (b *binder) inClassArgument() func() {
 // quiet binder in the class's scope with no environment; env holds the
 // values of the parameters before psym, for a type that names them.
 func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Parameter, e ast.Expr, env *Env) (c Const, vt Type, ok bool, bad []diag.Diagnostic) {
-	defer b.inClassArgument()()
+	defer b.forbidStaticReads()()
 	cs := inside.scope
 	if p.Type.Name != "" || len(p.Type.PackedDims) > 0 {
 		var target Type

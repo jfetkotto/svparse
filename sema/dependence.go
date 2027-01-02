@@ -170,6 +170,9 @@ func (w *dependWalk) declaration(sym *Symbol, value bool) {
 		}
 		if value {
 			w.walk(s, d)
+			if fn, body := w.m.staticBody(sym, d); fn != nil {
+				w.walk(body, fn)
+			}
 			return
 		}
 		w.walk(sym.Scope, &d.ReturnType)

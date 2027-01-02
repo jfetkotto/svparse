@@ -109,7 +109,11 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) {
 	env := b.environment()
 	fn, ok := sym.Decl.(*ast.Function)
-	if !ok || fn.Prototype || sym.Child == nil {
+	scope := sym.Child
+	if ok && fn.Prototype {
+		fn, scope = b.m.staticBody(sym, fn)
+	}
+	if fn == nil || scope == nil {
 		return b.notConst("13.4.3", n.src, "function %q has no body to evaluate", n.Name)
 	}
 	if env.open && !b.m.dependsOn(sym, true).fixed() {
@@ -131,7 +135,6 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	caller.depth++
 	defer func() { caller.depth-- }()
 
-	scope := sym.Child
 	ctor := fn.Name == "new" && this != nil
 	it := &interp{b: b, fn: fn, sym: sym, vars: map[*Symbol]Const{}, this: this, caller: caller.cur, env: env}
 	b.withScope(sym.Scope, func() {
@@ -187,7 +190,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	if memo {
 		var res Const
 		var hit bool
-		if res, key, hit = env.memoLookup(sym, actual, b.classArgument); hit {
+		if res, key, hit = env.memoLookup(sym, actual, b.noStaticReads); hit {
 			env.steps++ // a loop of cached calls still pays for them
 			if env.steps > env.MaxSteps {
 				env.limit = true
@@ -203,13 +206,16 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	env.Vars, env.cur = it.vars, it
 	defer func() { env.Vars, env.cur = saved, savedCur }()
 
+	if scope != sym.Child {
+		defer b.forbidStaticReads()()
+	}
 	formals := formalArgs(sym)
 	for i := range formals {
 		formal := &formals[i]
 		if formal.Direction == ast.DirOutput || formal.Direction == ast.DirInout || formal.Direction == ast.DirRef {
 			return b.notConst("13.4.3", n.src, "constant function %q has an %s argument", n.Name, formal.Direction)
 		}
-		fsym, ok := scope.Own(formal.Name)
+		fsym, ok := scope.Own(fn.Args[i].Name)
 		if !ok {
 			return Const{}, false
 		}
@@ -221,7 +227,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		if formal.DefaultExpr == nil {
 			return b.notConst("13.4.3", n.src, "argument %q of %q has no value", formal.Name, n.Name)
 		}
-		c, ok := it.evalIn(scope, formal.DefaultExpr, ft)
+		c, ok := it.evalIn(sym.Child, formal.DefaultExpr, ft)
 		if !ok {
 			return Const{}, false
 		}

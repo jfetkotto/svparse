@@ -89,3 +89,45 @@ func (m *Model) OutOfBlockBodies(cs *Scope) []ast.Decl {
 	}
 	return by.(map[*Scope][]ast.Decl)[cs]
 }
+
+// staticBody finds the unique definition of an extern static function in
+// the declaring class's enclosing scope (LRM 8.24). Keep the prototype as
+// the symbol for specialization and defaults, but use the definition's
+// scope for its arguments and locals (LRM 13.4.3).
+func (m *Model) staticBody(sym *Symbol, proto *ast.Function) (*ast.Function, *Scope) {
+	if !proto.Prototype || !proto.Static || proto.Pure || !isMethod(sym) {
+		return nil, nil
+	}
+	var fn *ast.Function
+	for _, d := range m.OutOfBlockBodies(sym.Scope) {
+		if f, ok := d.(*ast.Function); ok && !f.Prototype && sameName(f.Name, proto.Name) {
+			if fn != nil {
+				return nil, nil
+			}
+			fn = f
+		}
+	}
+	if fn == nil || len(fn.Args) != len(proto.Args) || writtenBefore(fn.Pos(), proto.Pos()) {
+		return nil, nil
+	}
+	scope, ok := m.ScopeOf(fn)
+	if !ok {
+		return nil, nil
+	}
+	// A mismatched header cannot supply a constant value. Leave reporting
+	// the mismatch to the declaration check, even if evaluation runs first.
+	c := checker{m: m}
+	c.outOfBlockRules(sym.Scope.Parent, scope, fn.Name, fn.Scope, fn.ReturnType, fn.Args, true, fn.Pos())
+	if c.set.HasErrors() {
+		return nil, nil
+	}
+	for i, a := range fn.Args {
+		if a.DefaultExpr != nil {
+			d := proto.Args[i].DefaultExpr
+			if d == nil || ast.ExprString(d) != ast.ExprString(a.DefaultExpr) {
+				return nil, nil
+			}
+		}
+	}
+	return fn, scope
+}

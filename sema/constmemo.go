@@ -222,7 +222,7 @@ func sameConst(a, b Const, depth int) bool {
 type callMemo struct {
 	// A function may have read a static property outside class parameter
 	// evaluation, which must reject that read (LRM 13.4.3).
-	classArgument bool
+	noStaticReads bool
 	sym           *Symbol
 	h             uint64
 }
@@ -234,8 +234,8 @@ type callResult struct {
 
 // memoLookup finds the value of calling sym with the arguments, or reports a
 // miss together with the key to store a result under.
-func (env *Env) memoLookup(sym *Symbol, args []*Const, classArgument bool) (Const, callMemo, bool) {
-	k := callMemo{sym: sym, h: uint64(len(args)), classArgument: classArgument}
+func (env *Env) memoLookup(sym *Symbol, args []*Const, noStaticReads bool) (Const, callMemo, bool) {
+	k := callMemo{sym: sym, h: uint64(len(args)), noStaticReads: noStaticReads}
 	for _, a := range args {
 		k.h *= 1099511628211
 		if a != nil {
