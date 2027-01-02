@@ -583,7 +583,7 @@ endmodule`)
 
 // LRM 13.4.3 constrains invocations even in skipped branches. Check
 // the selected method and its arguments without running recursive calls.
-func TestSkippedTypeParameterCall(t *testing.T) {
+func TestSkippedClassCall(t *testing.T) {
 	for _, tc := range []struct {
 		method, args, clause string
 	}{
@@ -616,27 +616,34 @@ func TestSkippedTypeParameterCall(t *testing.T) {
 		{"static function int bad(int x=4); return bad(x+1); endfunction", "", ""},
 		{"static function int bad(int x); return x; endfunction", ".x(v)", ""},
 	} {
-		m, c := model(t, `module top;
+		source := `module top;
   class J; static function int h(); return 3; endfunction endclass
-  class H extends J; `+tc.method+` endclass
+  class H extends J; ` + tc.method + ` endclass
   class C #(type T=J);
-    static function int f(); int v=2; if (0) return T::bad(`+tc.args+`); return T::h(); endfunction
+    static function int f(); int v=2; if (0) return T::bad(` + tc.args + `); return T::h(); endfunction
     extern static function int g();
   endclass
-  function int C::g(); int v=2; if (0) return T::bad(`+tc.args+`); return T::h(); endfunction
+  function int C::g(); int v=2; if (0) return T::bad(` + tc.args + `); return T::h(); endfunction
   class D #(type T=J);
     static function int f(); if (0) return C#(T)::f(); return T::h(); endfunction
   endclass
-endmodule`)
-		top := defScope(t, m, c, "top")
-		for _, expr := range []string{"C#(H)::f()", "C#(H)::g()", "D#(H)::f()"} {
-			got, ds := m.Eval(top, parseExprText(t, expr), nil)
-			if tc.clause == "" {
-				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
-					t.Errorf("%s %s got %v %v, want 3", expr, tc.method, got, ds)
+endmodule`
+		for _, qualifier := range []string{"T", "H"} {
+			clause := tc.clause
+			if qualifier == "H" && (tc.method == "" || tc.method == "static int bad;") {
+				clause = "13.5" // missing or non-callable direct target
+			}
+			m, c := model(t, strings.ReplaceAll(source, "T::", qualifier+"::"))
+			top := defScope(t, m, c, "top")
+			for _, expr := range []string{"C#(H)::f()", "C#(H)::g()", "D#(H)::f()"} {
+				got, ds := m.Eval(top, parseExprText(t, expr), nil)
+				if clause == "" {
+					if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+						t.Errorf("%s:: in %s %s got %v %v, want 3", qualifier, expr, tc.method, got, ds)
+					}
+				} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != clause {
+					t.Errorf("%s:: in %s %s got %v %v, want error citing %s", qualifier, expr, tc.method, got, ds, clause)
 				}
-			} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != tc.clause {
-				t.Errorf("%s %s got %v %v, want error citing %s", expr, tc.method, got, ds, tc.clause)
 			}
 		}
 	}
@@ -662,7 +669,7 @@ endmodule`)
 // A call of a void function must be a statement. A call used as an
 // initializer or assigned to a variable must also provide a compatible
 // result even in a skipped block (LRM 13.4.1, 6.22.3).
-func TestTypeParameterCallContext(t *testing.T) {
+func TestClassCallContext(t *testing.T) {
 	for _, tc := range []struct {
 		typ, helper, body, clause string
 	}{
@@ -680,39 +687,239 @@ func TestTypeParameterCallContext(t *testing.T) {
 		{"int", "return x;", "return T::p(, .x(1));", "13.5.4"},
 		{"int", "return x;", "return T::p(, .y(1));", ""},
 	} {
-		m, c := model(t, `module top;
+		source := `module top;
   class H;
-    static function `+tc.typ+` p(int x=3, int y=1); `+tc.helper+` endfunction
+    static function ` + tc.typ + ` p(int x=3, int y=1); ` + tc.helper + ` endfunction
     static function int h(); return 3; endfunction
   endclass
   class C #(type T=H);
     static function int f(int run);
       int v;
-      if (run) begin `+tc.body+` end
+      if (run) begin ` + tc.body + ` end
       return T::h();
     endfunction
     extern static function int g(int run);
   endclass
   function int C::g(int run);
     int v;
-    if (run) begin `+tc.body+` end
+    if (run) begin ` + tc.body + ` end
     return T::h();
   endfunction
+endmodule`
+		for _, qualifier := range []string{"T", "H"} {
+			m, c := model(t, strings.ReplaceAll(source, "T::", qualifier+"::"))
+			top := defScope(t, m, c, "top")
+			exprs := []string{"C#(H)::f(0)", "C#(H)::g(0)"}
+			if strings.Contains(tc.body, "(,") {
+				exprs = append(exprs, "C#(H)::f(1)", "C#(H)::g(1)")
+			}
+			for _, expr := range exprs {
+				got, ds := m.Eval(top, parseExprText(t, expr), nil)
+				if tc.clause == "" {
+					if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+						t.Errorf("%s:: in %s %v got %v %v, want 3", qualifier, expr, tc, got, ds)
+					}
+				} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != tc.clause {
+					t.Errorf("%s:: in %s %v got %v %v, want error citing %s", qualifier, expr, tc, got, ds, tc.clause)
+				}
+			}
+		}
+	}
+}
+
+// A module or package function is subject to the same restrictions as
+// a static caller, even if the only class call is skipped (LRM 13.4.3).
+func TestSkippedClassCallOutsideClass(t *testing.T) {
+	for _, helper := range []string{"$clog2(8)", "$urandom()"} {
+		m, c := model(t, `package pkg;
+  class J; static function int p(); return `+helper+`; endfunction endclass
+  function automatic int g(); if (0) return J::p(); return 3; endfunction
+endpackage
+module top;
+  function automatic int f(); if (0) return pkg::J::p(); return 3; endfunction
 endmodule`)
 		top := defScope(t, m, c, "top")
-		exprs := []string{"C#(H)::f(0)", "C#(H)::g(0)"}
-		if strings.Contains(tc.body, "(,") {
-			exprs = append(exprs, "C#(H)::f(1)", "C#(H)::g(1)")
-		}
-		for _, expr := range exprs {
+		for _, expr := range []string{"f()", "pkg::g()"} {
 			got, ds := m.Eval(top, parseExprText(t, expr), nil)
-			if tc.clause == "" {
-				if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
-					t.Errorf("%s %v got %v %v, want 3", expr, tc, got, ds)
+			if helper == "$urandom()" {
+				if !got.Invalid() || len(ds) == 0 || ds[0].Clause != "13.4.3" {
+					t.Errorf("%s got %v %v, want nonconstant call", expr, got, ds)
 				}
-			} else if !got.Invalid() || len(ds) == 0 || ds[0].Clause != tc.clause {
-				t.Errorf("%s %v got %v %v, want error citing %s", expr, tc, got, ds, tc.clause)
+			} else if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+				t.Errorf("%s got %v %v, want 3", expr, got, ds)
 			}
+		}
+	}
+}
+
+// Static stores invalidate earlier results. Exercise the interpreter
+// directly so the test does not require a class-qualified helper that
+// modifies a nonlocal variable to be a constant function (LRM 13.4.3).
+func TestStaticStoreInvalidatesMemo(t *testing.T) {
+	m, c := model(t, `module top;
+  class C;
+    static int n;
+    function new(); n++; endfunction
+  endclass
+  function automatic int give_three(); return 3; endfunction
+  function automatic int make_c(); C obj = new; return 1; endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	b := m.newBinder(top)
+	defer b.evaluation()()
+	value, ok := b.eval(b.bindSelf(parseExprText(t, "give_three()")))
+	if !ok || len(b.env.memo) != 1 {
+		t.Fatalf("memo seed failed: %v", b.diags())
+	}
+	it := b.scratch(nil)
+	at := parseExprText(t, "C::n")
+	l, ok := it.propertyLvalue(at, top.Lookup("C").Symbol.Child.Lookup("n").Symbol, nil)
+	if !ok || !it.storeAt(at, l, value) {
+		t.Fatalf("static store failed: %v", b.diags())
+	}
+	it.done()
+	if b.env.effects != 1 || len(b.env.memo) != 0 {
+		t.Fatal("static store did not invalidate the cached result")
+	}
+	if _, ok := b.eval(b.bindSelf(parseExprText(t, "make_c()"))); !ok || b.env.effects <= 1 || len(b.env.memo) != 0 {
+		t.Fatalf("caller with a static store must remain uncached: ok=%t effects=%d memo=%d %v", ok, b.env.effects, len(b.env.memo), b.diags())
+	}
+}
+
+// The reference walk checks the recursive invocation at the base case,
+// but must not manufacture an unbounded sequence of specializations
+// that the conditional never evaluates (LRM 11.4.11, 13.4.3).
+func TestRecursiveClassHelperBaseCase(t *testing.T) {
+	m, c := model(t, `module top;
+  class H; static function int p(); return $urandom(); endfunction static function int one(); return 1; endfunction endclass
+  class R #(bit [12:0] i=0);
+    static function int f(); return i<=0 ? 1 : i*R#(i-1)::f(); endfunction
+    static function int g(); if (i>0) return i*R#(i-1)::g(); else return 1; endfunction
+    static function int h(); if (i<=0) return H::one(); return i*R#(i-1)::h()+$clog2(1); endfunction
+    static function int negated(); if (!i) return 1; return i*R#(i-1)::negated(); endfunction
+    static function int blocked(); if (i==0) begin return 1; end return i*R#(i-1)::blocked(); endfunction
+    static function int cases(); case(i) 0: return 1; default: return i*R#(i-1)::cases(); endcase endfunction
+    static function int member();
+      struct packed { int k; } z; z.k=1;
+      if (!i) return z.k; return i*R#(i-1)::member();
+    endfunction
+    static function int pattern();
+      int z[1]='{1};
+      if (!i) return z[0]; return i*R#(i-1)::pattern();
+    endfunction
+    static function int one(); return i+1; endfunction
+    static function int helper(); if (!i) return one(); return i*R#(i-1)::helper(); endfunction
+    static function int fib(); if (i<=1) return i; return R#(i-1)::fib()+R#(i-2)::fib(); endfunction
+    static function int bad(); return i<=0 ? 1 : H::p()+R#(i-1)::bad(); endfunction
+  endclass
+  function automatic int locals();
+    return R#(4)::member()+R#(4)::pattern()+R#(4)::helper();
+  endfunction
+  function automatic int wrapper();
+    return R#(4)::f()+R#(4)::negated()+R#(4)::blocked()+R#(4)::cases();
+  endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, fn := range []string{"f", "g", "h", "negated", "blocked", "cases", "member", "pattern", "helper"} {
+		for arg, want := range map[string]int64{"0": 1, "4": 24} {
+			expr := "R#(" + arg + ")::" + fn + "()"
+			got, ds := m.Eval(top, parseExprText(t, expr), nil)
+			if n, ok := got.Int64(); !ok || n != want || len(ds) != 0 {
+				t.Errorf("%s got %v %v, want %d", expr, got, ds, want)
+			}
+		}
+	}
+	got, ds := m.Eval(top, parseExprText(t, "wrapper()"), nil)
+	if n, ok := got.Int64(); !ok || n != 96 || len(ds) != 0 {
+		t.Errorf("wrapper got %v %v, want 96", got, ds)
+	}
+	got, ds = m.Eval(top, parseExprText(t, "locals()"), nil)
+	if n, ok := got.Int64(); !ok || n != 72 || len(ds) != 0 {
+		t.Errorf("locals got %v %v, want 72", got, ds)
+	}
+	got, ds = m.Eval(top, parseExprText(t, "R#(4)::fib()"), nil)
+	if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+		t.Errorf("fib got %v %v, want 3", got, ds)
+	}
+	got, ds = m.Eval(top, parseExprText(t, "R#(0)::bad()"), nil)
+	if !got.Invalid() || len(ds) == 0 || ds[0].Clause != "13.4.3" {
+		t.Errorf("skipped helper got %v %v, want nonconstant call", got, ds)
+	}
+}
+
+// A recursive helper can change the type selecting another method.
+// The skipped specialization still needs its own checks (LRM 8.25, 13.4.3).
+func TestRecursiveClassHelperChangesType(t *testing.T) {
+	m, c := model(t, `module top;
+  class Good; static function int p(); return 3; endfunction endclass
+  class Bad; static function int p(); return $urandom(); endfunction endclass
+  class R #(type T=Good);
+    static function int f();
+      if (0) return R#(Bad)::f();
+      return T::p();
+    endfunction
+  endclass
+endmodule`)
+	got, ds := m.Eval(defScope(t, m, c, "top"), parseExprText(t, "R#(Good)::f()"), nil)
+	if !got.Invalid() || len(ds) == 0 || ds[0].Clause != "13.4.3" {
+		t.Errorf("skipped specialization got %v %v, want nonconstant call", got, ds)
+	}
+}
+
+// Both a mutual call and a branching recursion can reach the same
+// method with new values long after execution would stop (LRM 13.4.3).
+func TestRecursiveClassHelperCycles(t *testing.T) {
+	m, c := model(t, `module top;
+  class R #(bit [12:0] N=2);
+    static function int f(); if (!N) return 1; return N*R#(N-1)::g(); endfunction
+    static function int g(); if (!N) return 1; return N*R#(N-1)::f(); endfunction
+    static function int tree();
+      if (N>4) return 1;
+      return R#(N*2)::tree()+R#(N*2+1)::tree();
+    endfunction
+  endclass
+  function automatic int wrapper(); return R#(4)::f(); endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		expr string
+		want int64
+	}{
+		{"R#(4)::f()", 24}, {"R#(4)::g()", 24}, {"wrapper()", 24},
+		{"R#(1)::tree()", 5},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if n, ok := got.Int64(); !ok || n != tc.want || len(ds) != 0 {
+			t.Errorf("%s got %v %v, want %d", tc.expr, got, ds, tc.want)
+		}
+	}
+}
+
+// N changes the array passed by a skipped specialization, even though
+// the method and its type arguments are unchanged (LRM 7.6, 13.4.3).
+func TestSkippedRecursiveArrayArgument(t *testing.T) {
+	for _, tc := range []struct{ params, width, helper string }{
+		{"", "1", "H"}, {"#(int W=1)", "W", "H#(1)"},
+	} {
+		m, c := model(t, `module top;
+  class H `+tc.params+`; static function int p(int a[`+tc.width+`]); return 1; endfunction endclass
+  class R #(int N=1, int M=1);
+    static function int f();
+      int z[N];
+      if (0) return `+tc.helper+`::p(z);
+      if (0) return R#(M,M)::f();
+      return 3;
+    endfunction
+  endclass
+endmodule`)
+		top := defScope(t, m, c, "top")
+		got, ds := m.Eval(top, parseExprText(t, "R#(1,2)::f()"), nil)
+		if !got.Invalid() || len(ds) != 1 || ds[0].Clause != "7.6" {
+			t.Errorf("%s got %v %v, want incompatible array sizes", tc.helper, got, ds)
+		}
+		got, ds = m.Eval(top, parseExprText(t, "R#(1,1)::f()"), nil)
+		if n, ok := got.Int64(); !ok || n != 3 || len(ds) != 0 {
+			t.Errorf("%s got %v %v, want 3", tc.helper, got, ds)
 		}
 	}
 }

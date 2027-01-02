@@ -2,6 +2,7 @@ package elab
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -119,8 +120,9 @@ module top; mid u_m (); endmodule
 	}
 }
 
-// A call that writes a class static is not remembered.
-func TestStaticWritesAreNotMemoised(t *testing.T) {
+// A helper modifying a static property disqualifies the caller even
+// when both calls execute (LRM 13.4.3).
+func TestStaticWriteInClassHelper(t *testing.T) {
 	src := `class C;
   static int n = 0;
   static function int next();
@@ -138,9 +140,18 @@ module mid;
 endmodule
 module top; mid u_m (); endmodule
 `
-	d := mustElab(t, src, Options{})
-	if got := paramStr(d.Find("top.u_m"), "A"); got != "32'sh0000000c" {
-		t.Errorf("A = %s, want 12", got)
+	d, ds := elaborate(t, src, Options{})
+	if len(ds) != 1 || ds[0].Clause != "13.4.3" {
+		t.Fatalf("expected a nonlocal write, got %v", ds)
+	}
+	if got := paramStr(d.Find("top.u_m"), "A"); got != "<invalid>" {
+		t.Errorf("A = %s, want no constant", got)
+	}
+
+	pure := strings.Replace(src, "n++;\n    return n;", "return 2;", 1)
+	d = mustElab(t, pure, Options{})
+	if got := paramStr(d.Find("top.u_m"), "A"); got != "32'sh00000016" {
+		t.Errorf("A = %s, want 22", got)
 	}
 }
 

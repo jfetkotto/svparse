@@ -1925,13 +1925,12 @@ note under it. The history of how v2.0.1 was built is in git.
       looked at as it is declared, by an editor or for a class no instance
       uses (LRM 8.25). Nothing is reported from it. Already so on devel.
 - [ ] `bugfix/nonlocal-statics-in-constant-functions`: class parameter
-      evaluation and extern static methods reject a function reading a static
-      property (LRM 13.4.3). Outside these contexts the interpreter still
-      permits work on class statics, including the constructor counter in
-      `TestConstantFunctionClasses` and `TestStaticWritesAreNotMemoised`.
-      Review these uses together. A selected default `M=f()` whose
-      function reads a static also goes unreported when no use needs its
-      value, as on devel.
+      evaluation, extern static methods and calls through a class reject a
+      helper reading or writing a static property (LRM 13.4.3). The
+      interpreter still permits work on class statics through an object,
+      including the constructor counter in `TestConstantFunctionClasses`.
+      A selected default `M=f()` whose function reads a static also goes
+      unreported when no use needs its value, as on devel.
 - [ ] `bugfix/static-property-of-another-specialization`: a constant function
       that reads or writes a static property of another specialization
       (`C#(3)::count`), or calls a method on an object of one, has no value
@@ -1940,16 +1939,24 @@ note under it. The history of how v2.0.1 was built is in git.
       out-of-block static constant functions now resolve `T::h()` through
       the actual class type, including inherited methods, and use its
       specialization for defaults and evaluation (LRM 8.23, 13.4.3).
-- [ ] `bugfix/skipped-nonconstant-helper-by-class-name`: an inline static
-      constant function with `if (0) return H::p(1); return H::h();` can
-      supply 3 from h even though p calls `$fopen`. Check skipped helpers
-      named through a class directly, as for calls through a type parameter
-      (LRM 13.4.3, 11.2.1). Already so on devel.
+- [x] `bugfix/skipped-nonconstant-helper-by-class-name`: check helpers
+      named through a class directly, as for calls through a type parameter.
+      A skipped call to a helper that uses `$fopen` disqualifies the caller
+      from constant evaluation (LRM 13.4.3, 11.2.1).
+- [ ] `bugfix/deep-skipped-recursive-specializations`: a constant function
+      with a skipped call to `R#((N>=201)?201:N+1)::f()` can miss an array
+      size mismatch first reached at N=201 from N=1 (LRM 7.6, 13.4.3).
+      The reference walk stops expanding recursive calls with the same
+      types at the interpreter depth limit, or earlier when a branching
+      recursion uses half the work budget. Also missed on devel.
 - [ ] `bugfix/class-type-parameter-call-without-parentheses`: with
       `class C #(type T=J)` and a static function `J::h()` returning 3,
       `return T::h;` in an inline or extern static function leaves
       `C#(J)::f()` without a value. Slang gives 3. The parentheses are
-      optional here (LRM 13.5.5, A.8.2 footnote 42). Already so on devel.
+      optional here (LRM 13.5.5, A.8.2 footnote 42). Also check a skipped
+      `if (0) return J::p;` when p takes no arguments and calls `$fopen`.
+      Both svparse and slang accept the caller as constant despite the
+      prohibited invocation (LRM 13.4.3, 11.2.1). Already so on devel.
 - [ ] `bugfix/out-of-block-matching-vectors`: the declaration check
       rejects `bit signed [31:0]` for an extern method returning or taking
       `int` even though the two types match (LRM 6.22.1 e, 8.24).

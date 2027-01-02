@@ -141,13 +141,20 @@ func (m *Model) staticBody(sym *Symbol, proto *ast.Function) (*ast.Function, *Sc
 // branches (LRM 13.4.3), without running either (LRM 13.5.3, 12.4). Resolve
 // names in their own blocks so a local can hide an outer variable.
 func (it *interp) checkReferences(scope *Scope) bool {
-	w := constantReferences{b: it.b, seen: make(map[specKey][]*Env)}
-	w.typeCall = it.b.m.dependsOn(it.sym, true).typeCall
-	w.enqueue(it.sym, it.env)
+	if it.caller != nil && it.caller.checked != nil {
+		if _, ok := it.caller.checked.lookup(it.sym, it.env); ok {
+			it.checked = it.caller.checked
+			return true
+		}
+	}
+	w := constantReferences{b: it.b, running: it.sym, seen: make(checkedReferences)}
+	w.classCall = it.b.m.dependsOn(it.sym, true).classCall
+	w.enqueue(it.sym, it.env, nil)
 	// Follow even calls in skipped branches. A work list bounds the stack
 	// independently of how many functions call each other.
 	for len(w.todo) > 0 && w.bad == nil {
 		call := w.todo[0]
+		w.current = call
 		w.todo = w.todo[1:]
 		sym := call.sym
 		fn, ok := sym.Decl.(*ast.Function)
@@ -161,12 +168,16 @@ func (it *interp) checkReferences(scope *Scope) bool {
 			fn, body = it.b.m.staticBody(sym, fn)
 		}
 		if fn != nil && body != nil {
+			call.body = fn
 			done := w.use(call.env)
 			w.function(sym, fn, body)
 			done()
 		}
 	}
 	if w.bad == nil {
+		if w.classCall {
+			it.checked = w.seen
+		}
 		return true
 	}
 	if w.variable != nil {
@@ -179,32 +190,58 @@ func (it *interp) checkReferences(scope *Scope) bool {
 }
 
 type referenceCall struct {
-	sym *Symbol
-	env *Env
+	sym    *Symbol
+	env    *Env
+	body   *ast.Function
+	parent *referenceCall
+	via    *ast.Call
+	depth  int
 }
 
 type constantReferences struct {
-	b        *binder
-	seen     map[specKey][]*Env
-	todo     []referenceCall
-	work     int
-	local    *Scope
-	fn       *Symbol
-	targets  map[ast.Expr]Type
-	typeCall bool
-	bad      ast.Node
-	variable *Symbol
-	limit    bool
+	b         *binder
+	seen      checkedReferences
+	todo      []*referenceCall
+	current   *referenceCall
+	work      int
+	local     *Scope
+	fn        *Symbol
+	targets   map[ast.Expr]Type
+	classCall bool
+	running   *Symbol
+	bad       ast.Node
+	variable  *Symbol
+	limit     bool
 }
 
-// enqueue compares parameter values as well as the symbol. Different
-// specializations may call different helpers or give an argument pattern
-// different types (LRM 8.25). Bound even a chain that never repeats.
-func (w *constantReferences) enqueue(sym *Symbol, env *Env) bool {
+// checkedReferences compares parameter values and types as well as
+// the symbol. Different specializations can call different helpers
+// or give an argument pattern different types (LRM 8.25).
+type checkedReferences map[specKey][]*Env
+
+func (seen checkedReferences) lookup(sym *Symbol, env *Env) (specKey, bool) {
 	step := specStep{params: env.Params, types: env.Types}
 	k := specKey{sym: sym, hash: step.sum()}
-	for _, prev := range w.seen[k] {
+	for _, prev := range seen[k] {
 		if prev == env || sameValues(prev.Params, env.Params) && sameTypes(prev.Types, env.Types) {
+			return k, true
+		}
+	}
+	return k, false
+}
+
+// enqueue bounds even a chain of specializations that never repeats.
+func (w *constantReferences) enqueue(sym *Symbol, env *Env, via *ast.Call) bool {
+	k, ok := w.seen.lookup(sym, env)
+	if ok {
+		return true
+	}
+	next := &referenceCall{sym: sym, env: env, parent: w.current, via: via}
+	if w.current != nil {
+		next.depth = w.current.depth + 1
+		// A branching recursion can exhaust the budget at a shallow
+		// depth. Reserve half the work for distinct helpers.
+		if (next.depth >= maxCallDepth || w.work >= maxProbeWork/2) && w.repeatedBody(next) {
 			return true
 		}
 	}
@@ -220,7 +257,7 @@ func (w *constantReferences) enqueue(sym *Symbol, env *Env) bool {
 		return false
 	}
 	w.seen[k] = append(w.seen[k], env)
-	w.todo = append(w.todo, referenceCall{sym, env})
+	w.todo = append(w.todo, next)
 	return true
 }
 
@@ -258,15 +295,14 @@ func (w *constantReferences) function(sym *Symbol, fn *ast.Function, body *Scope
 }
 
 // needsTarget limits type resolution in skipped code to assignment
-// patterns and calls whose result depends on a type parameter (LRM
-// 10.9, 6.22.3, 8.23).
+// patterns and class-qualified calls (LRM 10.9, 6.22.3, 8.23).
 func (w *constantReferences) needsTarget(s *Scope, e ast.Expr) bool {
 	switch x := unparen(e).(type) {
 	case *ast.AssignPattern:
 		return true
 	case *ast.Call:
 		f, ok := x.Func.(*ast.ScopedName)
-		return ok && methodTypeParameter(s, f) != nil
+		return ok && w.b.m.classCallScope(s, f) != nil
 	}
 	return false
 }
@@ -340,10 +376,10 @@ func allowedSystemCall(name string, statement bool) bool {
 	return true
 }
 
-// checkTypeCall checks the specialized input and returned value types
+// checkClassCall checks the specialized input and returned value types
 // for assignment compatibility (LRM 6.22.3, 13.5.1). Keep nested calls
 // optional and never evaluate the arguments here (see bindOptional).
-func (w *constantReferences) checkTypeCall(call *ast.Call, fn *Symbol, cl *Class, statement bool) bool {
+func (w *constantReferences) checkClassCall(call *ast.Call, fn *Symbol, cl *Class, statement bool) bool {
 	b := w.b
 	if !b.checkArguments(call, fn, nil) {
 		return false
@@ -370,47 +406,111 @@ func (w *constantReferences) checkTypeCall(call *ast.Call, fn *Symbol, cl *Class
 	return ok
 }
 
-// called resolves both the name and the environment of a helper. The
+// called resolves both the name and the specialization of a helper. The
 // latter supplies types for its formals and any calls in its body (LRM
 // 6.20.3, 8.25). An inherited method uses the base specialization chosen
 // by the enclosing class even when called without a qualifier (LRM 8.13).
-func (w *constantReferences) called(s *Scope, call *ast.Call, statement bool) (*Symbol, *Env) {
+func (w *constantReferences) called(s *Scope, call *ast.Call) (*Symbol, *Class) {
 	b := w.b
+	if f, ok := call.Func.(*ast.ScopedName); ok {
+		if qualifier := b.m.classCallScope(s, f); qualifier != nil {
+			var fn *Symbol
+			var cl *Class
+			if qualifier.Kind == SymTypeParam {
+				fn, cl = b.typeParameterMethod(qualifier, f)
+			} else {
+				path, _ := scopedPath(f)
+				cl = b.exprScope(f, path)
+				fn = b.constantMethod(cl, f, call)
+			}
+			if fn == nil {
+				w.bad = call
+			}
+			return fn, cl
+		}
+	}
 	fn := calledByName(s, call)
-	if w.typeCall && fn != nil && !b.constantInputs(call.Func, fn) {
+	if fn == nil {
+		return nil, nil
+	}
+	if w.classCall && !b.constantInputs(call.Func, fn) {
 		w.bad = call
 		return nil, nil
 	}
-	f, scoped := call.Func.(*ast.ScopedName)
-	var cl *Class
-	b.withScope(s, func() {
-		if !scoped {
-			if fn != nil {
-				if cs := b.m.heir(s, fn); cs != nil {
-					cl = b.currentClass(cs)
-				}
+	if cs := b.m.heir(s, fn); cs != nil {
+		return fn, b.currentClass(cs)
+	}
+	return fn, nil
+}
+
+// repeatedBody bounds value recursion through any number of helpers.
+// Values can change array shapes even with the same type arguments
+// (LRM 8.25, 7.6), so only stop at the depth or work threshold. An
+// unconditional skipped cycle still has the work limit. Each executed
+// specialization needs a successful reference check (LRM 13.4.3).
+func (w *constantReferences) repeatedBody(next *referenceCall) bool {
+	for prev := next.parent; prev != nil; prev = prev.parent {
+		if prev.sym != next.sym || !sameTypes(prev.env.Types, next.env.Types) {
+			continue
+		}
+		if next.sym == w.running {
+			return true
+		}
+		for step := next; step != prev; step = step.parent {
+			if conditionalCall(step.parent.body, step.via) {
+				return true
 			}
-			return
 		}
-		if param := methodTypeParameter(s, f); param != nil {
-			fn, cl = b.typeParameterMethod(param, f)
-			if fn == nil || !w.checkTypeCall(call, fn, cl, statement) {
-				w.bad = call
-				fn = nil
-			}
-			return
+		return false
+	}
+	return false
+}
+
+func conditionalCall(f *ast.Function, call *ast.Call) bool {
+	// Either the call itself or an earlier return can be conditional.
+	var path []ast.Node
+	var guarded, done bool
+	ast.Inspect(f, func(n ast.Node) bool {
+		if done {
+			return false
 		}
-		if path, ok := scopedPath(f); ok && fn != nil && isMethod(fn) {
-			cl = b.exprScope(f, path)
+		if n == nil {
+			path = path[:len(path)-1]
+			return false
 		}
+		if _, ret := n.(*ast.Return); ret || n == call {
+			guarded = conditionalPath(path, n)
+			done = guarded || n == call
+		}
+		path = append(path, n)
+		return !done
 	})
-	if fn == nil || fn.Kind != SymFunction {
-		return nil, nil
+	return guarded
+}
+
+// conditionalPath recognizes branches without evaluating conditions
+// or running skipped code (LRM 11.4.11, 12.4, 12.5, 12.7).
+func conditionalPath(path []ast.Node, child ast.Node) bool {
+	for i := len(path) - 1; i >= 0; i-- {
+		switch x := path[i].(type) {
+		case *ast.If:
+			if child == x.Then || child == x.Else {
+				return true
+			}
+		case *ast.Conditional:
+			if child == x.Then || child == x.Else {
+				return true
+			}
+		case *ast.CaseItem, *ast.While, *ast.Repeat, *ast.For, *ast.Foreach:
+			return true
+		case *ast.Binary:
+			if child == x.Y && (x.Op == "&&" || x.Op == "||") {
+				return true
+			}
+		}
+		child = path[i]
 	}
-	if cl != nil {
-		return fn, b.memberEnv(cl, fn, 0)
-	}
-	return fn, b.env
+	return false
 }
 
 func (w *constantReferences) walk(s *Scope, root ast.Node) {
@@ -435,7 +535,7 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 		var sym *Symbol
 		switch x := n.(type) {
 		case *ast.Block:
-			if w.typeCall && x.Fork {
+			if w.classCall && x.Fork {
 				b.errorf(diag.CodeNotConstant, "13.4.3", x.Pos(), "fork is not allowed in a constant function")
 				w.bad = x
 				return false
@@ -462,33 +562,61 @@ func (w *constantReferences) walk(s *Scope, root ast.Node) {
 			w.pattern(s, x)
 			return false
 		case *ast.Call:
-			if id, ok := x.Func.(*ast.Ident); ok && w.typeCall && strings.HasPrefix(id.Name, "$") {
+			if id, ok := x.Func.(*ast.Ident); ok && w.classCall && strings.HasPrefix(id.Name, "$") {
 				if !allowedSystemCall(id.Name, x == statement) {
 					b.notConst("13.4.3", x, "constant function cannot call %s", id.Name)
 					w.bad = x
 					return false
 				}
 			}
-			if fn, env := w.called(s, x, x == statement); fn != nil && env != nil {
-				if !w.enqueue(fn, env) {
-					w.bad, w.limit = x, true
-					return false
-				}
-				done := w.use(env)
-				formals := formalArgs(fn)
-				for i, arg := range x.Args {
-					if named, ok := arg.(*ast.NamedArg); ok {
-						i, arg = formalIndex(formals, named.Name), named.Value
-					}
-					if i >= 0 && i < len(formals) {
-						a := &formals[i]
-						declared(fn.Scope, arg, &a.Type, a.UnpackedDims)
-					}
-				}
-				done()
+			var fn *Symbol
+			var cl *Class
+			b.withScope(s, func() { fn, cl = w.called(s, x) })
+			if fn == nil {
+				return w.bad == nil
 			}
+			env := b.env
+			if cl != nil {
+				env = b.memberEnv(cl, fn, 0)
+			}
+			if env == nil {
+				return true
+			}
+			if !w.enqueue(fn, env, x) {
+				w.bad, w.limit = x, true
+				return false
+			}
+			done := w.use(env)
+			formals := formalArgs(fn)
+			for i, arg := range x.Args {
+				if named, ok := arg.(*ast.NamedArg); ok {
+					i, arg = formalIndex(formals, named.Name), named.Value
+				}
+				if i >= 0 && i < len(formals) {
+					a := &formals[i]
+					declared(fn.Scope, arg, &a.Type, a.UnpackedDims)
+				}
+			}
+			done()
+			if _, scoped := x.Func.(*ast.ScopedName); !scoped || cl == nil {
+				return true
+			}
+			// Check references before binding the arguments. An array
+			// pattern key may read a nonlocal variable (LRM 13.4.3).
+			w.walk(s, x.Func)
+			for _, arg := range x.Args {
+				w.walk(s, arg)
+			}
+			if w.bad == nil {
+				b.withScope(s, func() {
+					if !w.checkClassCall(x, fn, cl, x == statement) {
+						w.bad = x
+					}
+				})
+			}
+			return false
 		case *ast.Ident:
-			if w.typeCall && varyingFunctions[x.Name] {
+			if w.classCall && varyingFunctions[x.Name] {
 				b.notConst("13.4.3", x, "constant function cannot call %s", x.Name)
 				w.bad = x
 				return false

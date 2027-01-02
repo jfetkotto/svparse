@@ -84,7 +84,7 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			}
 		}
 		if res.Symbol == nil {
-			b.errorf(diag.CodeUndeclared, "13.5", f.Pos(), "function %q is not declared", strings.Join(path, "::"))
+			b.missingScopedFunction(f, path)
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
@@ -98,6 +98,12 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 	return bad(e)
 }
 
+// missingScopedFunction gives the name check and constant evaluation
+// the same diagnostic for a missing subroutine (LRM 13.5).
+func (b *binder) missingScopedFunction(f *ast.ScopedName, path []string) {
+	b.errorf(diag.CodeUndeclared, "13.5", f.Pos(), "function %q is not declared", strings.Join(path, "::"))
+}
+
 // methodTypeParameter identifies T::h without consulting a default.
 // Only the calling specialization supplies T (LRM 6.20.3, 8.23, 8.25).
 func methodTypeParameter(s *Scope, f *ast.ScopedName) *Symbol {
@@ -105,6 +111,18 @@ func methodTypeParameter(s *Scope, f *ast.ScopedName) *Symbol {
 		if t := s.Lookup(id.Name).Symbol; t != nil && t.Kind == SymTypeParam {
 			return t
 		}
+	}
+	return nil
+}
+
+// classCallScope distinguishes a class-qualified call from a package
+// call without substituting a type parameter's default (LRM 8.23, 8.25).
+func (m *Model) classCallScope(s *Scope, f *ast.ScopedName) *Symbol {
+	if param := methodTypeParameter(s, f); param != nil {
+		return param
+	}
+	if path, ok := scopedPath(f); ok {
+		return m.classOf(lookupPath(s, path[:len(path)-1], f.Pos()), 0)
 	}
 	return nil
 }
@@ -118,18 +136,36 @@ func (b *binder) typeParameterMethod(param *Symbol, f *ast.ScopedName) (*Symbol,
 		return nil, nil
 	}
 	cl, _ := t.(*Class)
+	return b.constantMethod(cl, f, nil), cl
+}
+
+// constantMethod applies the same restrictions to J::p and T::p when
+// T denotes J (LRM 8.18, 8.23, 13.4.3).
+// A direct call also gets the ordinary name check's diagnostic (LRM 13.5).
+func (b *binder) constantMethod(cl *Class, f *ast.ScopedName, direct *ast.Call) *Symbol {
 	var sym *Symbol
 	if cl != nil {
 		sym = b.classMember(cl, f.Name)
 	}
+	if direct != nil {
+		if sym == nil {
+			path, _ := scopedPath(f)
+			b.missingScopedFunction(f, path)
+			return nil
+		}
+		if notCallable(sym) {
+			b.notCallable(direct)
+			return nil
+		}
+	}
 	if sym == nil || sym.Kind != SymFunction || !isStaticMethod(sym) {
 		b.errorf(diag.CodeClassRule, "8.23", f.Pos(), "%q does not name a static function", ast.ExprString(f))
-		return nil, nil
+		return nil
 	}
 	if !b.specializedAccess(f, cl, sym) || !b.constantInputs(f, sym) {
-		return nil, nil
+		return nil
 	}
-	return sym, cl
+	return sym
 }
 
 // constantInputs checks the arguments of helpers reached directly
