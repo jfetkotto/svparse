@@ -121,14 +121,14 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 	}
 	// tell reports why a parameter has no value or type, which is said here, as
 	// nothing is made for a use to say it of: what is wrong with the one that
-	// is written, or a default that needs itself or calls a function
-	// that cannot be constant (LRM 13.4.3).
+	// is written, or a default that needs itself or whose function
+	// reads a nonlocal static property (LRM 13.4.3).
 	tell := func(by *binder) {
 		if !chain.reports || chain.unsure {
 			return
 		}
 		for _, d := range by.diags() {
-			badCall := d.Code == diag.CodeNotConstant && d.Clause == "13.4.3"
+			badCall := by.staticRead != nil && d.Code == diag.CodeNotConstant && d.Range == by.staticRead.Pos()
 			if d.Code == diag.CodeCircularParameter || badCall || d.Severity == diag.Error && by == here {
 				b.set.Add(d)
 			}

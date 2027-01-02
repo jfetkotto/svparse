@@ -100,6 +100,9 @@ type binder struct {
 	// classArgument follows a class parameter initializer into its calls,
 	// where static properties are nonlocal variables (LRM 13.4.3).
 	classArgument bool
+	// staticRead marks a forbidden read so specializeArgs can report it
+	// without forwarding other failures to evaluate a default.
+	staticRead ast.Expr
 	// operands holds the replications met as an operand in braces, which judge a
 	// multiplier of zero (see join).
 	operands map[*ast.Replicate]bool
